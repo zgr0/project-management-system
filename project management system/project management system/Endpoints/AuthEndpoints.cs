@@ -1,0 +1,49 @@
+using Microsoft.AspNetCore.Identity.Data;
+using Microsoft.EntityFrameworkCore;
+using project_management_system.Data;
+using project_management_system.Models;
+
+namespace project_management_system.Endpoints
+{
+    public record RegisterRequest(string FirstName, string LastName, string Email, string Password);
+
+    public class AuthEndpoints
+    {
+        public static void MapAuthEndpoints(WebApplication app)
+        {
+            var group = app.MapGroup("/api/auth").WithTags("Auth");
+
+            group.MapPost("/register", async (RegisterRequest request, AppDbContext db) =>
+            {
+                if (await db.Users.AnyAsync(u => u.Email == request.Email))
+                {
+                    return Results.BadRequest(new { message = "Email already exists." });
+                }
+                var user = new UserModel
+                {
+                    FirstName = request.FirstName,
+                    LastName = request.LastName,
+                    Email = request.Email,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+                    Role = "User",
+                    CreatedAt = DateTime.UtcNow,
+                    IsActive = true,
+                    IsDeleted = false
+                };
+                db.Users.Add(user);
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = "Kayıt Başarılı" });
+            }).WithName("RegisterUser");
+
+            group.MapPost("/login", async (LoginRequest request, AppDbContext db) =>
+            {
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+                if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+                {
+                    return Results.BadRequest(new { message = "Yanlış parola veya eposta" });
+                }
+                return Results.Ok(new { message = "Giriş Başarılı" });
+            }).WithName("LoginUser");
+        }
+    }
+}

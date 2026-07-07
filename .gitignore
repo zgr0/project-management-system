@@ -55,3 +55,23 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider
+.idea/
+*.sln.iml
+
+# Local dev secrets — never commit
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Staging.json
+.env
+
+# EF Core migrations bundle
+efbundle.exe
