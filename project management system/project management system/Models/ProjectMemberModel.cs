@@ -16,6 +16,7 @@ namespace project_management_system.Models
     {
         Member,
         Contributor,
-        Viewer
+        Viewer,
+        ProjectManager
     }
 }

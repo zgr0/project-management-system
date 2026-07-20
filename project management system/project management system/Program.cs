@@ -5,6 +5,7 @@ using project_management_system.Data;
 using project_management_system.Endpoints;
 using project_management_system.Services;
 using System.Text;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,6 +31,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddControllersWithViews();
 
@@ -56,4 +59,6 @@ app.MapControllerRoute(
 
 AuthEndpoints.MapAuthEndpoints(app);
 UserEndpoint.MapUserEndpoints(app);
+ProjectEndpoints.MapProjectEndpoints(app);
+TaskEndpoints.MapTaskEndpoints(app);
 app.Run();
