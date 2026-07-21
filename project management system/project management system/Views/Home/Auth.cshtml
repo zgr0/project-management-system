@@ -1,0 +1,128 @@
+@{
+    ViewData["Title"] = "Login / Register";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <ul class="nav nav-tabs mb-3" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#login-tab">Login</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#register-tab">Register</button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- LOGIN -->
+            <div class="tab-pane fade show active" id="login-tab">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">Login</h5>
+                        <div id="login-alert" class="alert d-none"></div>
+                        <form id="login-form">
+                            <div class="mb-3">
+                                <label class="form-label">Email</label>
+                                <input type="email" class="form-control" id="login-email" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Password</label>
+                                <input type="password" class="form-control" id="login-password" required />
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">Login</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- REGISTER -->
+            <div class="tab-pane fade" id="register-tab">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">Register</h5>
+                        <div id="register-alert" class="alert d-none"></div>
+                        <form id="register-form">
+                            <div class="row g-2 mb-3">
+                                <div class="col">
+                                    <label class="form-label">First Name</label>
+                                    <input type="text" class="form-control" id="reg-firstname" required />
+                                </div>
+                                <div class="col">
+                                    <label class="form-label">Last Name</label>
+                                    <input type="text" class="form-control" id="reg-lastname" required />
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email</label>
+                                <input type="email" class="form-control" id="reg-email" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Password</label>
+                                <input type="password" class="form-control" id="reg-password" required />
+                            </div>
+                            <button type="submit" class="btn btn-success w-100">Register</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function showAlert(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+document.getElementById('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            email: document.getElementById('login-email').value,
+            password: document.getElementById('login-password').value
+        })
+    });
+    const data = await res.json();
+    if (res.ok) {
+        localStorage.setItem('currentUser', JSON.stringify({
+            userId: data.userId,
+            firstName: data.firstName,
+            lastName: data.lastName,
+            email: data.email
+        }));
+        window.location.href = '/';
+    } else {
+        showAlert('login-alert', 'danger', data.message);
+    }
+});
+
+document.getElementById('register-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            firstName: document.getElementById('reg-firstname').value,
+            lastName: document.getElementById('reg-lastname').value,
+            email: document.getElementById('reg-email').value,
+            password: document.getElementById('reg-password').value
+        })
+    });
+    const data = await res.json();
+    if (res.ok) {
+        document.getElementById('register-form').reset();
+        showAlert('register-alert', 'success', data.message + ' Şimdi giriş yapabilirsiniz.');
+        setTimeout(() => {
+            bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#login-tab"]')).show();
+        }, 1000);
+    } else {
+        showAlert('register-alert', 'danger', data.message);
+    }
+});
+</script>
+}

@@ -1,0 +1,296 @@
+@{
+    ViewData["Title"] = "Projects";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Projects</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createProjectModal">+ New Project</button>
+</div>
+
+<!-- Filters -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label mb-1">Status Filter</label>
+                <select class="form-select form-select-sm" id="filter-status">
+                    <option value="">All</option>
+                    <option>Planning</option><option>Active</option><option>OnHold</option>
+                    <option>Completed</option><option>Cancelled</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-sm btn-outline-secondary" onclick="loadProjects()">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="projects-alert" class="alert d-none"></div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Name</th><th>Description</th><th>Status</th>
+                    <th>Start</th><th>End</th><th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="projects-body">
+                <tr><td colspan="7" class="text-center text-muted py-3">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between align-items-center">
+        <small id="projects-count" class="text-muted"></small>
+        <div>
+            <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="changePage(-1)" disabled>&laquo; Prev</button>
+            <span class="mx-2" id="page-info">Page 1</span>
+            <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="changePage(1)">Next &raquo;</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create Project Modal -->
+<div class="modal fade" id="createProjectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">New Project</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="create-project-alert" class="alert d-none"></div>
+                <form id="create-project-form">
+                    <div class="mb-3">
+                        <label class="form-label">Name *</label>
+                        <input type="text" class="form-control" id="proj-name" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="proj-desc" rows="2"></textarea>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col">
+                            <label class="form-label">Start Date *</label>
+                            <input type="date" class="form-control" id="proj-start" required />
+                        </div>
+                        <div class="col">
+                            <label class="form-label">End Date</label>
+                            <input type="date" class="form-control" id="proj-end" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Status *</label>
+                        <select class="form-select" id="proj-status">
+                            <option value="0">Planning</option>
+                            <option value="1">Active</option>
+                            <option value="2">OnHold</option>
+                            <option value="3">Completed</option>
+                            <option value="4">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Owner *</label>
+                        <select class="form-select" id="proj-owner" required>
+                            <option value="">Select user...</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="createProject()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Member Modal -->
+<div class="modal fade" id="addMemberModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Member to Project <span id="member-project-name"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="add-member-alert" class="alert d-none"></div>
+                <input type="hidden" id="member-project-id" />
+                <div class="mb-3">
+                    <label class="form-label">User *</label>
+                    <select class="form-select" id="member-user-id" required>
+                        <option value="">Select user...</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Role *</label>
+                    <select class="form-select" id="member-role">
+                        <option value="0">Member</option>
+                        <option value="1">Contributor</option>
+                        <option value="2">Viewer</option>
+                        <option value="3">ProjectManager</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="addMember()">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const statusColors = {
+    Planning: 'secondary', Active: 'success', OnHold: 'warning',
+    Completed: 'primary', Cancelled: 'danger'
+};
+let currentPage = 1;
+let totalCount = 0;
+const pageSize = 10;
+
+function badge(val) {
+    return `<span class="badge bg-${statusColors[val] || 'secondary'}">${val}</span>`;
+}
+
+async function loadUsers(selectIds) {
+    const res = await fetch('/api/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    selectIds.forEach(id => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = '<option value="">Select user...</option>';
+        users.forEach(u => {
+            if (!u.isDeleted) {
+                sel.innerHTML += `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`;
+            }
+        });
+    });
+}
+
+async function loadProjects() {
+    const status = document.getElementById('filter-status').value;
+    let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}`;
+    if (status) url += `&status=${status}`;
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const data = await res.json();
+    totalCount = data.totalCount;
+    const tbody = document.getElementById('projects-body');
+    if (!data.items?.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No projects found</td></tr>';
+    } else {
+        tbody.innerHTML = data.items.map(p => `
+            <tr>
+                <td>${p.id}</td>
+                <td><strong>${p.name}</strong></td>
+                <td>${p.description || '<span class="text-muted">-</span>'}</td>
+                <td>${badge(p.status)}</td>
+                <td>${new Date(p.startDate).toLocaleDateString()}</td>
+                <td>${p.endDate ? new Date(p.endDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="openAddMember(${p.id}, '${p.name.replace(/'/g, "\\'")}')">
+                        + Member
+                    </button>
+                </td>
+            </tr>`).join('');
+    }
+    document.getElementById('projects-count').textContent = `Total: ${totalCount}`;
+    document.getElementById('page-info').textContent = `Page ${currentPage}`;
+    document.getElementById('btn-prev').disabled = currentPage <= 1;
+    document.getElementById('btn-next').disabled = currentPage * pageSize >= totalCount;
+}
+
+function changePage(delta) {
+    currentPage += delta;
+    loadProjects();
+}
+
+async function createProject() {
+    const name = document.getElementById('proj-name').value.trim();
+    const ownerId = parseInt(document.getElementById('proj-owner').value);
+    const startDate = document.getElementById('proj-start').value;
+    if (!name || !ownerId || !startDate) {
+        showAlert('create-project-alert', 'warning', 'Fill required fields.');
+        return;
+    }
+    const endDate = document.getElementById('proj-end').value;
+    const body = {
+        name,
+        description: document.getElementById('proj-desc').value || null,
+        startDate: new Date(startDate).toISOString(),
+        endDate: endDate ? new Date(endDate).toISOString() : null,
+        status: parseInt(document.getElementById('proj-status').value),
+        ownerId
+    };
+    const res = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('createProjectModal')).hide();
+        document.getElementById('create-project-form').reset();
+        loadProjects();
+    } else {
+        showAlert('create-project-alert', 'danger', data.message || 'Error creating project.');
+    }
+}
+
+function openAddMember(projectId, projectName) {
+    document.getElementById('member-project-id').value = projectId;
+    document.getElementById('member-project-name').textContent = `"${projectName}"`;
+    document.getElementById('add-member-alert').className = 'alert d-none';
+    new bootstrap.Modal(document.getElementById('addMemberModal')).show();
+}
+
+async function addMember() {
+    const projectId = document.getElementById('member-project-id').value;
+    const userId = parseInt(document.getElementById('member-user-id').value);
+    if (!userId) {
+        showAlert('add-member-alert', 'warning', 'Select a user.');
+        return;
+    }
+    const body = {
+        userId,
+        role: parseInt(document.getElementById('member-role').value)
+    };
+    const res = await fetch(`/api/projects/${projectId}/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('addMemberModal')).hide();
+        showPageAlert('projects-alert', 'success', 'Member added successfully.');
+    } else {
+        showAlert('add-member-alert', 'danger', data.message || 'Error adding member.');
+    }
+}
+
+function showAlert(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+function showPageAlert(id, type, msg) {
+    showAlert(id, type, msg);
+    setTimeout(() => { document.getElementById(id).className = 'alert d-none'; }, 3000);
+}
+
+document.getElementById('createProjectModal').addEventListener('show.bs.modal', () => {
+    loadUsers(['proj-owner']);
+});
+document.getElementById('addMemberModal').addEventListener('show.bs.modal', () => {
+    loadUsers(['member-user-id']);
+});
+
+loadProjects();
+</script>
+}

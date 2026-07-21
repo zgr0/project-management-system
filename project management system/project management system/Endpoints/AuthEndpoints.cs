@@ -42,7 +42,7 @@ namespace project_management_system.Endpoints
                 {
                     return Results.BadRequest(new { message = "Yanlış parola veya eposta" });
                 }
-                return Results.Ok(new { message = "Giriş Başarılı" });
+                return Results.Ok(new { message = "Giriş Başarılı", userId = user.Id, firstName = user.FirstName, lastName = user.LastName, email = user.Email });
             }).WithName("LoginUser");
         }
     }

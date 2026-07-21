@@ -1,8 +1,124 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Dashboard";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<h2 class="mb-4">Dashboard</h2>
+
+<div class="row g-3 mb-4" id="stats-row">
+    <div class="col-md-4">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <h6 class="card-title">Projects</h6>
+                <h2 id="stat-projects">-</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <h6 class="card-title">Tasks</h6>
+                <h2 id="stat-tasks">-</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-info">
+            <div class="card-body">
+                <h6 class="card-title">Users</h6>
+                <h2 id="stat-users">-</h2>
+            </div>
+        </div>
+    </div>
 </div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header fw-semibold">Recent Projects</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0" id="recent-projects-table">
+                    <thead><tr><th>Name</th><th>Status</th><th>Created</th></tr></thead>
+                    <tbody id="recent-projects-body">
+                        <tr><td colspan="3" class="text-center text-muted py-3">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header fw-semibold">Recent Tasks</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Title</th><th>Status</th><th>Priority</th></tr></thead>
+                    <tbody id="recent-tasks-body">
+                        <tr><td colspan="3" class="text-center text-muted py-3">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const statusColors = {
+    Planning: 'secondary', Active: 'success', OnHold: 'warning',
+    Completed: 'primary', Cancelled: 'danger',
+    Todo: 'secondary', InProgress: 'info', InReview: 'warning', Done: 'success',
+    Low: 'secondary', Medium: 'info', High: 'warning', Critical: 'danger'
+};
+
+function badge(val) {
+    return `<span class="badge bg-${statusColors[val] || 'secondary'}">${val}</span>`;
+}
+
+async function loadDashboard() {
+    const [projectsRes, tasksRes, usersRes] = await Promise.all([
+        fetch('/api/projects?pageSize=5'),
+        fetch('/api/tasks'),
+        fetch('/api/users')
+    ]);
+
+    if (projectsRes.ok) {
+        const data = await projectsRes.json();
+        document.getElementById('stat-projects').textContent = data.totalCount ?? data.items?.length ?? 0;
+        const tbody = document.getElementById('recent-projects-body');
+        if (!data.items?.length) {
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">No projects yet</td></tr>';
+        } else {
+            tbody.innerHTML = data.items.map(p => `
+                <tr>
+                    <td>${p.name}</td>
+                    <td>${badge(p.status)}</td>
+                    <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+                </tr>`).join('');
+        }
+    }
+
+    if (tasksRes.ok) {
+        const tasks = await tasksRes.json();
+        document.getElementById('stat-tasks').textContent = tasks.length;
+        const tbody = document.getElementById('recent-tasks-body');
+        const recent = tasks.slice(0, 5);
+        if (!recent.length) {
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">No tasks yet</td></tr>';
+        } else {
+            tbody.innerHTML = recent.map(t => `
+                <tr>
+                    <td>${t.title}</td>
+                    <td>${badge(t.status)}</td>
+                    <td>${badge(t.priority)}</td>
+                </tr>`).join('');
+        }
+    }
+
+    if (usersRes.ok) {
+        const users = await usersRes.json();
+        document.getElementById('stat-users').textContent = users.length;
+    }
+}
+
+loadDashboard();
+</script>
+}

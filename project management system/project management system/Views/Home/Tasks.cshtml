@@ -1,0 +1,288 @@
+@{
+    ViewData["Title"] = "Tasks";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Tasks</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTaskModal">+ New Task</button>
+</div>
+
+<!-- Filters -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label mb-1">Project ID</label>
+                <input type="number" class="form-control form-control-sm" id="filter-project-id" placeholder="Any" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1">Status</label>
+                <select class="form-select form-select-sm" id="filter-status">
+                    <option value="">All</option>
+                    <option>Todo</option><option>InProgress</option>
+                    <option>InReview</option><option>Done</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1">Priority</label>
+                <select class="form-select form-select-sm" id="filter-priority">
+                    <option value="">All</option>
+                    <option>Low</option><option>Medium</option>
+                    <option>High</option><option>Critical</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-sm btn-outline-secondary" onclick="loadTasks()">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="tasks-alert" class="alert d-none"></div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Title</th><th>Project</th><th>Status</th>
+                    <th>Priority</th><th>Due Date</th><th>Est. Hours</th><th>Created</th>
+                </tr>
+            </thead>
+            <tbody id="tasks-body">
+                <tr><td colspan="8" class="text-center text-muted py-3">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer">
+        <small id="tasks-count" class="text-muted"></small>
+    </div>
+</div>
+
+<!-- Create Task Modal -->
+<div class="modal fade" id="createTaskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">New Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="create-task-alert" class="alert d-none"></div>
+                <form id="create-task-form">
+                    <div class="mb-3">
+                        <label class="form-label">Title *</label>
+                        <input type="text" class="form-control" id="task-title" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" id="task-desc" rows="2"></textarea>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Project *</label>
+                            <select class="form-select" id="task-project-id" required>
+                                <option value="">Select project...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Created By (User) *</label>
+                            <select class="form-select" id="task-created-by" required>
+                                <option value="">Select user...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Assigned To</label>
+                            <select class="form-select" id="task-assigned-to">
+                                <option value="">Unassigned</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Status *</label>
+                            <select class="form-select" id="task-status">
+                                <option value="0">Todo</option>
+                                <option value="1">InProgress</option>
+                                <option value="2">InReview</option>
+                                <option value="3">Done</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Priority *</label>
+                            <select class="form-select" id="task-priority">
+                                <option value="0">Low</option>
+                                <option value="1">Medium</option>
+                                <option value="2">High</option>
+                                <option value="3">Critical</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Due Date</label>
+                            <input type="date" class="form-control" id="task-due-date" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Estimated Hours</label>
+                            <input type="number" class="form-control" id="task-est-hours" min="0" step="0.5" placeholder="e.g. 4.5" />
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="createTask()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const statusColors = {
+    Todo: 'secondary', InProgress: 'info', InReview: 'warning', Done: 'success',
+    Low: 'light', Medium: 'info', High: 'warning', Critical: 'danger'
+};
+
+function badge(val, textDark = false) {
+    const cls = statusColors[val] || 'secondary';
+    const text = (cls === 'light' || cls === 'warning') ? 'text-dark' : '';
+    return `<span class="badge bg-${cls} ${text}">${val}</span>`;
+}
+
+async function loadTasks() {
+    let url = '/api/tasks?';
+    const pid = document.getElementById('filter-project-id').value;
+    const status = document.getElementById('filter-status').value;
+    const priority = document.getElementById('filter-priority').value;
+    if (pid) url += `projectId=${pid}&`;
+    if (status) url += `status=${status}&`;
+    if (priority) url += `priority=${priority}&`;
+
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const tasks = await res.json();
+    const tbody = document.getElementById('tasks-body');
+    document.getElementById('tasks-count').textContent = `Total: ${tasks.length}`;
+    if (!tasks.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No tasks found</td></tr>';
+        return;
+    }
+    tbody.innerHTML = tasks.map(t => `
+        <tr>
+            <td>${t.id}</td>
+            <td><strong>${t.title}</strong>${t.description ? `<br><small class="text-muted">${t.description}</small>` : ''}</td>
+            <td>${t.projectId}</td>
+            <td>
+                <select class="form-select form-select-sm status-select" data-task-id="${t.id}" onchange="updateStatus(this)"
+                        style="min-width:110px; border-color: var(--bs-${statusColors[t.status] || 'secondary'})">
+                    ${['Todo','InProgress','InReview','Done'].map(s =>
+                        `<option value="${s}" ${s === t.status ? 'selected' : ''}>${s}</option>`
+                    ).join('')}
+                </select>
+            </td>
+            <td>${badge(t.priority)}</td>
+            <td>${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
+            <td>${t.estimatedHours != null ? t.estimatedHours + 'h' : '<span class="text-muted">-</span>'}</td>
+            <td>${new Date(t.createdAt).toLocaleDateString()}</td>
+        </tr>`).join('');
+}
+
+async function loadProjectsSelect() {
+    const res = await fetch('/api/projects?pageSize=100');
+    if (!res.ok) return;
+    const data = await res.json();
+    const sel = document.getElementById('task-project-id');
+    sel.innerHTML = '<option value="">Select project...</option>';
+    (data.items || []).forEach(p => {
+        sel.innerHTML += `<option value="${p.id}">${p.id} - ${p.name}</option>`;
+    });
+}
+
+async function loadUsersSelect() {
+    const res = await fetch('/api/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    const active = users.filter(u => !u.isDeleted);
+    ['task-created-by', 'task-assigned-to'].forEach(id => {
+        const sel = document.getElementById(id);
+        const placeholder = id === 'task-assigned-to' ? 'Unassigned' : 'Select user...';
+        sel.innerHTML = `<option value="">${placeholder}</option>`;
+        active.forEach(u => {
+            sel.innerHTML += `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`;
+        });
+    });
+}
+
+async function createTask() {
+    const title = document.getElementById('task-title').value.trim();
+    const projectId = parseInt(document.getElementById('task-project-id').value);
+    const createdByUserId = parseInt(document.getElementById('task-created-by').value);
+    if (!title || !projectId || !createdByUserId) {
+        showAlert('create-task-alert', 'warning', 'Fill required fields (Title, Project, Created By).');
+        return;
+    }
+    const assignedTo = document.getElementById('task-assigned-to').value;
+    const dueDate = document.getElementById('task-due-date').value;
+    const estHours = document.getElementById('task-est-hours').value;
+    const body = {
+        title,
+        description: document.getElementById('task-desc').value || null,
+        projectId,
+        createdByUserId,
+        assignedToUserId: assignedTo ? parseInt(assignedTo) : null,
+        status: parseInt(document.getElementById('task-status').value),
+        priority: parseInt(document.getElementById('task-priority').value),
+        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+        estimatedHours: estHours ? parseFloat(estHours) : null
+    };
+    const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('createTaskModal')).hide();
+        document.getElementById('create-task-form').reset();
+        loadTasks();
+    } else {
+        showAlert('create-task-alert', 'danger', data.message || 'Error creating task.');
+    }
+}
+
+function showAlert(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+async function updateStatus(select) {
+    const taskId = select.dataset.taskId;
+    const newStatus = select.value;
+    const statusValues = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
+    select.disabled = true;
+    const res = await fetch(`/api/tasks/${taskId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: statusValues[newStatus] })
+    });
+    select.disabled = false;
+    if (res.ok) {
+        select.style.borderColor = `var(--bs-${statusColors[newStatus] || 'secondary'})`;
+    } else {
+        const data = await res.json();
+        showAlert('tasks-alert', 'danger', data.message || 'Status update failed.');
+        loadTasks();
+    }
+}
+
+document.getElementById('createTaskModal').addEventListener('show.bs.modal', () => {
+    loadProjectsSelect();
+    loadUsersSelect();
+});
+
+loadTasks();
+</script>
+}

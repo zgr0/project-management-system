@@ -1,30 +1,52 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - project_management_system</title>
+    <title>@ViewData["Title"] - Project Manager</title>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/project_management_system.styles.css" asp-append-version="true" />
+    <style>
+        body { background-color: #f8f9fa; }
+        .navbar-brand { font-weight: 700; letter-spacing: 0.5px; }
+        .nav-link.active { font-weight: 600; }
+        .card { border: none; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+        .badge-status { font-size: .75rem; }
+        .table th { font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; color: #6c757d; }
+    </style>
 </head>
 <body>
     <header>
-        <nav class="navbar nav-tabs navbar-expand-sm navbar-toggleable-sm navbar-dark bg-gradient border-3 box-shadow mb-3 justify-content-center">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">project_management_system</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
+        <nav class="navbar navbar-expand-sm navbar-dark bg-dark shadow-sm mb-4">
+            <div class="container">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">&#128203; ProjectManager</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
+                        aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                <div class="navbar-collapse collapse">
+                    <ul class="navbar-nav me-auto">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Dashboard</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Projects">Projects</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Tasks">Tasks</a>
+                        </li>
+                    </ul>
+                    <ul class="navbar-nav ms-auto" id="nav-auth">
+                        <li class="nav-item d-none" id="nav-user-item">
+                            <span class="nav-link text-warning fw-semibold" id="nav-username"></span>
+                        </li>
+                        <li class="nav-item d-none" id="nav-logout-item">
+                            <a class="nav-link" href="#" onclick="logout(); return false;">Logout</a>
+                        </li>
+                        <li class="nav-item" id="nav-login-item">
+                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Auth">Login / Register</a>
                         </li>
                     </ul>
                 </div>
@@ -32,19 +54,34 @@
         </nav>
     </header>
     <div class="container">
-        <main role="main" class="pb-3">
+        <main role="main" class="pb-4">
             @RenderBody()
         </main>
     </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - project_management_system - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+    <footer class="border-top footer text-muted mt-4">
+        <div class="container py-2">
+            &copy; 2026 ProjectManager
         </div>
     </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    <script>
+    (function () {
+        const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+        if (user) {
+            document.getElementById('nav-username').textContent = user.firstName + ' ' + user.lastName;
+            document.getElementById('nav-user-item').classList.remove('d-none');
+            document.getElementById('nav-logout-item').classList.remove('d-none');
+            document.getElementById('nav-login-item').classList.add('d-none');
+        }
+    })();
+
+    function logout() {
+        localStorage.removeItem('currentUser');
+        window.location.href = '/Home/Auth';
+    }
+    </script>
 </body>
 </html>

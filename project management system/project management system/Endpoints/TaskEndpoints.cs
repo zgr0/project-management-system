@@ -109,6 +109,23 @@ namespace project_management_system.Endpoints
 
                 return Results.Ok(items);
             }).WithName("GetTasks");
+
+            group.MapPatch("/{id}/status", async (int id, UpdateTaskStatusRequest request, AppDbContext db) =>
+            {
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null)
+                    return Results.NotFound(new { message = "Görev bulunamadı." });
+
+                task.Status = request.Status;
+                task.UpdatedAt = DateTime.UtcNow;
+                if (request.Status == ModelTaskStatus.Done)
+                    task.CompletedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+                return Results.Ok(new { task.Id, Status = task.Status.ToString(), task.UpdatedAt });
+            }).WithName("UpdateTaskStatus");
         }
     }
 }
+
+public record UpdateTaskStatusRequest(ModelTaskStatus Status);
