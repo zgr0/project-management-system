@@ -61,4 +61,5 @@ AuthEndpoints.MapAuthEndpoints(app);
 UserEndpoint.MapUserEndpoints(app);
 ProjectEndpoints.MapProjectEndpoints(app);
 TaskEndpoints.MapTaskEndpoints(app);
+CommentEndpoints.MapCommentEndpoints(app);
 app.Run();

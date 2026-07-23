@@ -45,8 +45,8 @@
         <table class="table table-hover mb-0">
             <thead>
                 <tr>
-                    <th>ID</th><th>Title</th><th>Project</th><th>Status</th>
-                    <th>Priority</th><th>Due Date</th><th>Est. Hours</th><th>Created</th>
+                    <th>ID</th><th>Title</th><th>Project ID</th><th>Status</th>
+                    <th>Priority</th><th>Due Date</th><th>Est. Hours</th><th>Created</th><th></th>
                 </tr>
             </thead>
             <tbody id="tasks-body">
@@ -140,6 +140,7 @@
 
 @section Scripts {
 <script>
+const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
 const statusColors = {
     Todo: 'secondary', InProgress: 'info', InReview: 'warning', Done: 'success',
     Low: 'light', Medium: 'info', High: 'warning', Critical: 'danger'
@@ -166,13 +167,16 @@ async function loadTasks() {
     const tbody = document.getElementById('tasks-body');
     document.getElementById('tasks-count').textContent = `Total: ${tasks.length}`;
     if (!tasks.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No tasks found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">No tasks found</td></tr>';
         return;
     }
     tbody.innerHTML = tasks.map(t => `
         <tr>
             <td>${t.id}</td>
-            <td><strong>${t.title}</strong>${t.description ? `<br><small class="text-muted">${t.description}</small>` : ''}</td>
+            <td>
+                <a href="/Home/TaskDetail?id=${t.id}" class="fw-semibold text-decoration-none">${t.title}</a>
+                ${t.description ? `<br><small class="text-muted">${t.description}</small>` : ''}
+            </td>
             <td>${t.projectId}</td>
             <td>
                 <select class="form-select form-select-sm status-select" data-task-id="${t.id}" onchange="updateStatus(this)"
@@ -186,6 +190,7 @@ async function loadTasks() {
             <td>${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
             <td>${t.estimatedHours != null ? t.estimatedHours + 'h' : '<span class="text-muted">-</span>'}</td>
             <td>${new Date(t.createdAt).toLocaleDateString()}</td>
+            <td>${currentUser ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
         </tr>`).join('');
 }
 
@@ -275,6 +280,19 @@ async function updateStatus(select) {
         const data = await res.json();
         showAlert('tasks-alert', 'danger', data.message || 'Status update failed.');
         loadTasks();
+    }
+}
+
+async function deleteTask(taskId, taskTitle) {
+    if (!currentUser) return;
+    if (!confirm(`Delete task "${taskTitle}"? This cannot be undone.`)) return;
+    const res = await fetch(`/api/tasks/${taskId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+        showAlert('tasks-alert', 'success', `Task "${taskTitle}" deleted.`);
+        loadTasks();
+    } else {
+        showAlert('tasks-alert', 'danger', data.message || 'Error deleting task.');
     }
 }
 

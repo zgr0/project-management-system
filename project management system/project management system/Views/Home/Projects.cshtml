@@ -74,7 +74,8 @@
                     <div class="row g-2 mb-3">
                         <div class="col">
                             <label class="form-label">Start Date *</label>
-                            <input type="date" class="form-control" id="proj-start" required />
+                            <input type="date" class="form-control" id="proj-start" required
+                                   onchange="document.getElementById('proj-end').min = this.value; if(document.getElementById('proj-end').value && document.getElementById('proj-end').value < this.value) document.getElementById('proj-end').value = '';" />
                         </div>
                         <div class="col">
                             <label class="form-label">End Date</label>
@@ -144,6 +145,7 @@
 
 @section Scripts {
 <script>
+const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
 const statusColors = {
     Planning: 'secondary', Active: 'success', OnHold: 'warning',
     Completed: 'primary', Cancelled: 'danger'
@@ -186,15 +188,17 @@ async function loadProjects() {
         tbody.innerHTML = data.items.map(p => `
             <tr>
                 <td>${p.id}</td>
-                <td><strong>${p.name}</strong></td>
+                <td><a href="/Home/ProjectDetail?id=${p.id}" class="fw-semibold text-decoration-none">${p.name}</a></td>
                 <td>${p.description || '<span class="text-muted">-</span>'}</td>
                 <td>${badge(p.status)}</td>
                 <td>${new Date(p.startDate).toLocaleDateString()}</td>
                 <td>${p.endDate ? new Date(p.endDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
-                <td>
+                <td class="d-flex gap-1">
+                    <a href="/Home/ProjectDetail?id=${p.id}" class="btn btn-sm btn-outline-secondary">View</a>
                     <button class="btn btn-sm btn-outline-primary" onclick="openAddMember(${p.id}, '${p.name.replace(/'/g, "\\'")}')">
                         + Member
                     </button>
+                    ${currentUser ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteProject(${p.id}, '${p.name.replace(/'/g, "\\'")}')">Delete</button>` : ''}
                 </td>
             </tr>`).join('');
     }
@@ -255,9 +259,15 @@ async function addMember() {
         showAlert('add-member-alert', 'warning', 'Select a user.');
         return;
     }
+    const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (!currentUser) {
+        showAlert('add-member-alert', 'danger', 'You must be logged in.');
+        return;
+    }
     const body = {
         userId,
-        role: parseInt(document.getElementById('member-role').value)
+        role: parseInt(document.getElementById('member-role').value),
+        requesterId: currentUser.id
     };
     const res = await fetch(`/api/projects/${projectId}/members`, {
         method: 'POST',
@@ -282,6 +292,19 @@ function showAlert(id, type, msg) {
 function showPageAlert(id, type, msg) {
     showAlert(id, type, msg);
     setTimeout(() => { document.getElementById(id).className = 'alert d-none'; }, 3000);
+}
+
+async function deleteProject(projectId, projectName) {
+    if (!currentUser) return;
+    if (!confirm(`Delete project "${projectName}"? This cannot be undone.`)) return;
+    const res = await fetch(`/api/projects/${projectId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+        showPageAlert('projects-alert', 'success', `Project "${projectName}" deleted.`);
+        loadProjects();
+    } else {
+        showPageAlert('projects-alert', 'danger', data.message || 'Error deleting project.');
+    }
 }
 
 document.getElementById('createProjectModal').addEventListener('show.bs.modal', () => {

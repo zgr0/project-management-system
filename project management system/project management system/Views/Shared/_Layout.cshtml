@@ -71,6 +71,11 @@
     (function () {
         const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
         if (user) {
+            // Migrate old format: userId → id
+            if (user.userId !== undefined && user.id === undefined) {
+                user.id = user.userId;
+                localStorage.setItem('currentUser', JSON.stringify(user));
+            }
             document.getElementById('nav-username').textContent = user.firstName + ' ' + user.lastName;
             document.getElementById('nav-user-item').classList.remove('d-none');
             document.getElementById('nav-logout-item').classList.remove('d-none');

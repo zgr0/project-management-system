@@ -3,6 +3,7 @@ using project_management_system.Data;
 using project_management_system.Models;
 using ModelTaskStatus = project_management_system.Models.TaskStatus;
 using ModelTaskPriority = project_management_system.Models.TaskPriority;
+using System.Text.Json;
 
 namespace project_management_system.Endpoints
 {
@@ -17,6 +18,10 @@ namespace project_management_system.Endpoints
         DateTime? DueDate,
         decimal? EstimatedHours
     );
+
+    public record CreateCommentRequest(string Content, int UserId);
+    public record CreateTimeLogRequest(int UserId, decimal Hours, string? Description, DateTime WorkDate);
+    public record UpdateTaskRequest(int RequesterId, string Title, string? Description, ModelTaskPriority Priority, ModelTaskStatus Status, DateTime? DueDate, decimal? EstimatedHours, int? AssignedToUserId);
 
     public class TaskEndpoints
     {
@@ -110,6 +115,177 @@ namespace project_management_system.Endpoints
                 return Results.Ok(items);
             }).WithName("GetTasks");
 
+            group.MapGet("/{id}", async (int id, AppDbContext db) =>
+            {
+                var task = await db.Tasks
+                    .Include(t => t.Project)
+                    .Include(t => t.AssignedToUser)
+                    .Include(t => t.CreatedByUser)
+                    .Where(t => t.Id == id && !t.IsDeleted)
+                    .FirstOrDefaultAsync();
+                if (task == null) return Results.NotFound(new { message = "Task not found." });
+                return Results.Ok(new
+                {
+                    task.Id,
+                    task.Title,
+                    task.Description,
+                    task.ProjectId,
+                    ProjectName = task.Project.Name,
+                    task.AssignedToUserId,
+                    AssignedToUserName = task.AssignedToUser != null
+                        ? task.AssignedToUser.FirstName + " " + task.AssignedToUser.LastName : null,
+                    AssignedToUserEmail = task.AssignedToUser?.Email,
+                    task.CreatedByUserId,
+                    CreatedByUserName = task.CreatedByUser.FirstName + " " + task.CreatedByUser.LastName,
+                    CreatedByUserEmail = task.CreatedByUser.Email,
+                    Status = task.Status.ToString(),
+                    Priority = task.Priority.ToString(),
+                    task.DueDate,
+                    task.EstimatedHours,
+                    task.CreatedAt,
+                    task.UpdatedAt,
+                    task.CompletedAt
+                });
+            }).WithName("GetTaskById");
+
+            group.MapPut("/{id}", async (int id, UpdateTaskRequest req, AppDbContext db) =>
+            {
+                if (string.IsNullOrWhiteSpace(req.Title))
+                    return Results.BadRequest(new { message = "Title is required." });
+
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null)
+                    return Results.NotFound(new { message = "Task not found." });
+
+                bool isAdmin = await AuthHelper.IsAdmin(db, req.RequesterId);
+                bool isCreator = task.CreatedByUserId == req.RequesterId;
+                bool isProjectOwner = await AuthHelper.IsProjectOwnerOrAdmin(db, task.ProjectId, req.RequesterId);
+
+                if (!isCreator && !isProjectOwner && !isAdmin)
+                    return Results.Json(new { message = "Access denied. Only the task creator, project owner, or Admin can edit tasks." }, statusCode: 403);
+
+                if (req.AssignedToUserId.HasValue)
+                {
+                    var assigneeExists = await db.Users.AnyAsync(u => u.Id == req.AssignedToUserId && !u.IsDeleted);
+                    if (!assigneeExists)
+                        return Results.BadRequest(new { message = "Assigned user not found." });
+                }
+
+                task.Title = req.Title;
+                task.Description = req.Description;
+                task.Priority = req.Priority;
+                task.Status = req.Status;
+                task.DueDate = req.DueDate.HasValue ? DateTime.SpecifyKind(req.DueDate.Value, DateTimeKind.Utc) : null;
+                task.EstimatedHours = req.EstimatedHours;
+                task.AssignedToUserId = req.AssignedToUserId;
+                task.UpdatedAt = DateTime.UtcNow;
+                if (req.Status == ModelTaskStatus.Done && task.CompletedAt == null)
+                    task.CompletedAt = DateTime.UtcNow;
+                else if (req.Status != ModelTaskStatus.Done)
+                    task.CompletedAt = null;
+
+                await db.SaveChangesAsync();
+                return Results.Ok(new { task.Id, task.Title, Status = task.Status.ToString(), Priority = task.Priority.ToString(), task.UpdatedAt });
+            }).WithName("UpdateTask");
+
+            group.MapGet("/{id}/comments", async (int id, AppDbContext db) =>
+            {
+                var comments = await db.Comments
+                    .Include(c => c.User)
+                    .Where(c => c.TaskId == id && !c.IsDeleted)
+                    .OrderBy(c => c.CreatedAt)
+                    .Select(c => new
+                    {
+                        c.Id,
+                        c.Content,
+                        c.UserId,
+                        UserName = c.User.FirstName + " " + c.User.LastName,
+                        UserEmail = c.User.Email,
+                        c.CreatedAt
+                    })
+                    .ToListAsync();
+                return Results.Ok(comments);
+            }).WithName("GetTaskComments");
+
+            group.MapPost("/{id}/comments", async (int id, CreateCommentRequest req, AppDbContext db) =>
+            {
+                if (string.IsNullOrWhiteSpace(req.Content))
+                    return Results.BadRequest(new { message = "Comment content is required." });
+
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null) return Results.NotFound(new { message = "Task not found." });
+
+                var userExists = await db.Users.AnyAsync(u => u.Id == req.UserId && !u.IsDeleted);
+                if (!userExists) return Results.BadRequest(new { message = "Invalid user." });
+
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, req.UserId);
+                if (!authorized)
+                    return Results.Json(new { message = "Access denied. Must be a project member or owner to comment." }, statusCode: 403);
+
+                var comment = new CommentModel
+                {
+                    Content = req.Content,
+                    TaskId = id,
+                    UserId = req.UserId,
+                    CreatedAt = DateTime.UtcNow,
+                    IsDeleted = false
+                };
+                db.Comments.Add(comment);
+                await db.SaveChangesAsync();
+                return Results.Created($"/api/tasks/{id}/comments/{comment.Id}",
+                    new { comment.Id, comment.Content, comment.CreatedAt });
+            }).WithName("CreateTaskComment");
+
+            group.MapGet("/{id}/timelogs", async (int id, AppDbContext db) =>
+            {
+                var logs = await db.TaskTimeLogs
+                    .Include(l => l.User)
+                    .Where(l => l.TaskId == id)
+                    .OrderByDescending(l => l.WorkDate)
+                    .Select(l => new
+                    {
+                        l.Id,
+                        l.Hours,
+                        l.Description,
+                        l.WorkDate,
+                        l.UserId,
+                        UserName = l.User.FirstName + " " + l.User.LastName,
+                        l.CreatedAt
+                    })
+                    .ToListAsync();
+                return Results.Ok(logs);
+            }).WithName("GetTaskTimeLogs");
+
+            group.MapPost("/{id}/timelogs", async (int id, CreateTimeLogRequest req, AppDbContext db) =>
+            {
+                if (req.Hours <= 0)
+                    return Results.BadRequest(new { message = "Hours must be positive." });
+
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null) return Results.NotFound(new { message = "Task not found." });
+
+                var userExists = await db.Users.AnyAsync(u => u.Id == req.UserId && !u.IsDeleted);
+                if (!userExists) return Results.BadRequest(new { message = "Invalid user." });
+
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, req.UserId);
+                if (!authorized)
+                    return Results.Json(new { message = "Access denied. Must be a project member or owner to log time." }, statusCode: 403);
+
+                var log = new TaskTimeLogModel
+                {
+                    TaskId = id,
+                    UserId = req.UserId,
+                    Hours = req.Hours,
+                    Description = req.Description,
+                    WorkDate = DateTime.SpecifyKind(req.WorkDate, DateTimeKind.Utc),
+                    CreatedAt = DateTime.UtcNow
+                };
+                db.TaskTimeLogs.Add(log);
+                await db.SaveChangesAsync();
+                return Results.Created($"/api/tasks/{id}/timelogs/{log.Id}",
+                    new { log.Id, log.Hours, log.WorkDate, log.CreatedAt });
+            }).WithName("CreateTaskTimeLog");
+
             group.MapPatch("/{id}/status", async (int id, UpdateTaskStatusRequest request, AppDbContext db) =>
             {
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
@@ -124,6 +300,25 @@ namespace project_management_system.Endpoints
                 await db.SaveChangesAsync();
                 return Results.Ok(new { task.Id, Status = task.Status.ToString(), task.UpdatedAt });
             }).WithName("UpdateTaskStatus");
+
+            group.MapDelete("/{id}", async (int id, int requesterId, AppDbContext db) =>
+            {
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null)
+                    return Results.NotFound(new { message = "Task not found." });
+
+                bool isAdmin = await AuthHelper.IsAdmin(db, requesterId);
+                bool isCreator = task.CreatedByUserId == requesterId;
+                bool isProjectOwner = await AuthHelper.IsProjectOwnerOrAdmin(db, task.ProjectId, requesterId);
+
+                if (!isCreator && !isProjectOwner && !isAdmin)
+                    return Results.Json(new { message = "Access denied. Only the task creator, project owner, or Admin can delete tasks." }, statusCode: 403);
+
+                task.IsDeleted = true;
+                task.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = "Task deleted." });
+            }).WithName("DeleteTask");
         }
     }
 }

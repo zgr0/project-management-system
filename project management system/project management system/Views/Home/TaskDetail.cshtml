@@ -1,0 +1,531 @@
+@{
+    ViewData["Title"] = "Task Detail";
+    var taskId = ViewData["TaskId"];
+}
+
+<div class="mb-3">
+    <a href="/Home/Tasks" class="btn btn-sm btn-outline-secondary">&larr; Back to Tasks</a>
+</div>
+
+<div id="task-loading" class="text-center text-muted py-5">Loading...</div>
+<div id="task-content" class="d-none">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-start mb-4">
+        <div>
+            <h2 class="mb-1" id="detail-title"></h2>
+            <small class="text-muted">Task #<span id="detail-id"></span> &bull; Created <span id="detail-created"></span></small>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <span id="detail-priority-badge"></span>
+            <select class="form-select form-select-sm" id="detail-status-select" onchange="updateTaskStatus()" style="min-width:120px"></select>
+            <button class="btn btn-sm btn-outline-danger d-none" id="btn-delete-task" onclick="deleteThisTask()">Delete</button>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Left: Details + Time Logs + Comments -->
+        <div class="col-md-8">
+
+            <!-- Details card -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+                    Details
+                    <button class="btn btn-sm btn-outline-primary d-none" id="btn-edit-task" data-bs-toggle="modal" data-bs-target="#editTaskModal">Edit</button>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <div class="text-muted small mb-1">Description</div>
+                        <div id="detail-description" class="text-muted fst-italic">No description</div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="text-muted small mb-1">Project</div>
+                            <div id="detail-project"></div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="text-muted small mb-1">Due Date</div>
+                            <div id="detail-due"></div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="text-muted small mb-1">Estimated Hours</div>
+                            <div id="detail-hours"></div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="text-muted small mb-1">Completed At</div>
+                            <div id="detail-completed"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Time Logs card -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+                    <span>Time Logs <span class="badge bg-secondary" id="timelog-count">0</span></span>
+                    <span class="text-muted small">Total: <strong id="timelog-total">0h</strong></span>
+                </div>
+                <div class="card-body">
+                    <div id="timelogs-list" class="mb-3">
+                        <div class="text-center text-muted py-2 small">No time logged yet</div>
+                    </div>
+                    <div id="timelog-alert" class="alert d-none"></div>
+                    <div id="timelog-form-area">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-3">
+                                <label class="form-label small mb-1">Hours *</label>
+                                <input type="number" class="form-control form-control-sm" id="tl-hours" min="0.25" step="0.25" placeholder="e.g. 2.5" />
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small mb-1">Work Date *</label>
+                                <input type="date" class="form-control form-control-sm" id="tl-date" />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label small mb-1">Description</label>
+                                <input type="text" class="form-control form-control-sm" id="tl-desc" placeholder="Optional" />
+                            </div>
+                            <div class="col-sm-2">
+                                <button class="btn btn-sm btn-outline-primary w-100" onclick="logTime()">Log</button>
+                            </div>
+                        </div>
+                        <div class="text-muted small mt-1">Logging as: <span id="tl-user-label" class="fw-semibold"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Comments card -->
+            <div class="card">
+                <div class="card-header fw-semibold">Comments <span class="badge bg-secondary" id="comment-count">0</span></div>
+                <div class="card-body">
+                    <div id="comments-list" class="mb-3">
+                        <div class="text-center text-muted py-2 small">No comments yet</div>
+                    </div>
+                    <div id="comment-alert" class="alert d-none"></div>
+                    <div class="d-flex gap-2">
+                        <textarea class="form-control" id="comment-input" rows="2" placeholder="Write a comment..."></textarea>
+                        <button class="btn btn-primary align-self-end" onclick="postComment()">Post</button>
+                    </div>
+                    <div class="text-muted small mt-1">Posting as: <span id="comment-user-label" class="fw-semibold"></span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: People + Timestamps -->
+        <div class="col-md-4">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">People</div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item">
+                            <div class="text-muted small mb-1">Created By</div>
+                            <div id="detail-creator" class="fw-semibold"></div>
+                            <div id="detail-creator-email" class="text-muted small"></div>
+                        </li>
+                        <li class="list-group-item" id="assignee-row">
+                            <div class="text-muted small mb-1">Assigned To</div>
+                            <div id="detail-assignee" class="fw-semibold"></div>
+                            <div id="detail-assignee-email" class="text-muted small"></div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-semibold">Timestamps</div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span class="text-muted small">Created</span>
+                            <span class="small" id="ts-created"></span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span class="text-muted small">Updated</span>
+                            <span class="small" id="ts-updated"></span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between" id="ts-completed-row">
+                            <span class="text-muted small">Completed</span>
+                            <span class="small" id="ts-completed"></span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="task-error" class="alert alert-danger d-none">Task not found.</div>
+
+<!-- Edit Task Modal -->
+<div class="modal fade" id="editTaskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="edit-task-alert" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Title *</label>
+                    <input type="text" class="form-control" id="edit-task-title" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <textarea class="form-control" id="edit-task-desc" rows="3"></textarea>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Assigned To</label>
+                        <select class="form-select" id="edit-task-assigned"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Status</label>
+                        <select class="form-select" id="edit-task-status">
+                            <option value="0">Todo</option>
+                            <option value="1">InProgress</option>
+                            <option value="2">InReview</option>
+                            <option value="3">Done</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Priority</label>
+                        <select class="form-select" id="edit-task-priority">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                            <option value="3">Critical</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Due Date</label>
+                        <input type="date" class="form-control" id="edit-task-due" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Estimated Hours</label>
+                        <input type="number" class="form-control" id="edit-task-hours" min="0" step="0.5" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveTask()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const taskId = @taskId;
+const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+let _taskData = null;
+const statusColors = { Todo: 'secondary', InProgress: 'info', InReview: 'warning', Done: 'success' };
+const priorityColors = { Low: 'light text-dark', Medium: 'info', High: 'warning text-dark', Critical: 'danger' };
+
+function fmtDate(d) { return d ? new Date(d).toLocaleDateString() : '—'; }
+function fmtDateTime(d) { return d ? new Date(d).toLocaleString() : '—'; }
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function initials(name) { return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2); }
+
+async function loadTask() {
+    const res = await fetch(`/api/tasks/${taskId}`);
+    if (!res.ok) {
+        document.getElementById('task-loading').classList.add('d-none');
+        document.getElementById('task-error').classList.remove('d-none');
+        return;
+    }
+    const t = await res.json();
+    _taskData = t;
+    document.getElementById('task-loading').classList.add('d-none');
+    document.getElementById('task-content').classList.remove('d-none');
+
+    document.title = `${t.title} — Task #${t.id}`;
+    document.getElementById('detail-id').textContent = t.id;
+    document.getElementById('detail-title').textContent = t.title;
+    document.getElementById('detail-created').textContent = fmtDate(t.createdAt);
+    document.getElementById('detail-description').textContent = t.description || 'No description';
+    if (!t.description) document.getElementById('detail-description').classList.add('fst-italic', 'text-muted');
+
+    document.getElementById('detail-project').innerHTML =
+        `<a href="/Home/ProjectDetail?id=${t.projectId}">${t.projectName} <span class="text-muted small">#${t.projectId}</span></a>`;
+    document.getElementById('detail-due').textContent = fmtDate(t.dueDate);
+    document.getElementById('detail-hours').textContent = t.estimatedHours != null ? t.estimatedHours + 'h' : '—';
+    document.getElementById('detail-completed').textContent = fmtDateTime(t.completedAt);
+
+    document.getElementById('detail-creator').textContent = t.createdByUserName;
+    document.getElementById('detail-creator-email').textContent = t.createdByUserEmail;
+
+    if (t.assignedToUserName) {
+        document.getElementById('detail-assignee').textContent = t.assignedToUserName;
+        document.getElementById('detail-assignee-email').textContent = t.assignedToUserEmail || '';
+    } else {
+        document.getElementById('detail-assignee').innerHTML = '<span class="text-muted">Unassigned</span>';
+    }
+
+    const pBadge = document.getElementById('detail-priority-badge');
+    pBadge.className = `badge bg-${priorityColors[t.priority] || 'secondary'}`;
+    pBadge.textContent = t.priority;
+
+    const sel = document.getElementById('detail-status-select');
+    sel.innerHTML = ['Todo','InProgress','InReview','Done']
+        .map(s => `<option value="${s}" ${s === t.status ? 'selected' : ''}>${s}</option>`).join('');
+    sel.style.borderColor = `var(--bs-${statusColors[t.status] || 'secondary'})`;
+
+    document.getElementById('ts-created').textContent = fmtDateTime(t.createdAt);
+    document.getElementById('ts-updated').textContent = fmtDateTime(t.updatedAt);
+    document.getElementById('ts-completed').textContent = fmtDateTime(t.completedAt);
+    if (!t.completedAt) document.getElementById('ts-completed-row').classList.add('d-none');
+
+    if (currentUser) {
+        document.getElementById('btn-delete-task').classList.remove('d-none');
+        document.getElementById('btn-edit-task').classList.remove('d-none');
+    }
+}
+
+document.getElementById('editTaskModal').addEventListener('show.bs.modal', async () => {
+    if (!_taskData) return;
+    const t = _taskData;
+    document.getElementById('edit-task-title').value = t.title;
+    document.getElementById('edit-task-desc').value = t.description || '';
+    document.getElementById('edit-task-due').value = t.dueDate ? t.dueDate.split('T')[0] : '';
+    document.getElementById('edit-task-hours').value = t.estimatedHours ?? '';
+    const statusMap = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
+    const priorityMap = { Low: 0, Medium: 1, High: 2, Critical: 3 };
+    document.getElementById('edit-task-status').value = statusMap[t.status] ?? 0;
+    document.getElementById('edit-task-priority').value = priorityMap[t.priority] ?? 0;
+    document.getElementById('edit-task-alert').className = 'alert d-none';
+
+    // Load users for assignee dropdown
+    const usersRes = await fetch('/api/users');
+    if (usersRes.ok) {
+        const users = await usersRes.json();
+        const sel = document.getElementById('edit-task-assigned');
+        sel.innerHTML = '<option value="">Unassigned</option>';
+        users.filter(u => !u.isDeleted).forEach(u => {
+            sel.innerHTML += `<option value="${u.id}" ${u.id === t.assignedToUserId ? 'selected' : ''}>${u.firstName} ${u.lastName} (${u.email})</option>`;
+        });
+    }
+});
+
+async function saveTask() {
+    const title = document.getElementById('edit-task-title').value.trim();
+    if (!title) { showEditTaskAlert('warning', 'Title is required.'); return; }
+    const dueDate = document.getElementById('edit-task-due').value;
+    const hours = document.getElementById('edit-task-hours').value;
+    const assignedTo = document.getElementById('edit-task-assigned').value;
+    const body = {
+        requesterId: currentUser.id,
+        title,
+        description: document.getElementById('edit-task-desc').value || null,
+        priority: parseInt(document.getElementById('edit-task-priority').value),
+        status: parseInt(document.getElementById('edit-task-status').value),
+        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+        estimatedHours: hours ? parseFloat(hours) : null,
+        assignedToUserId: assignedTo ? parseInt(assignedTo) : null
+    };
+    const res = await fetch(`/api/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('editTaskModal')).hide();
+        _taskData = null;
+        loadTask();
+    } else {
+        showEditTaskAlert('danger', data.message || 'Error saving task.');
+    }
+}
+
+function showEditTaskAlert(type, msg) {
+    const el = document.getElementById('edit-task-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+async function deleteThisTask() {
+    if (!currentUser) return;
+    const title = document.getElementById('detail-title').textContent;
+    if (!confirm(`Delete task "${title}"? This cannot be undone.`)) return;
+    const res = await fetch(`/api/tasks/${taskId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+        window.location.href = '/Home/Tasks';
+    } else {
+        showCommentAlert('danger', data.message || 'Error deleting task.');
+    }
+}
+
+async function updateTaskStatus() {
+    const sel = document.getElementById('detail-status-select');
+    const newStatus = sel.value;
+    const statusValues = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
+    sel.disabled = true;
+    const res = await fetch(`/api/tasks/${taskId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: statusValues[newStatus] })
+    });
+    sel.disabled = false;
+    if (res.ok) {
+        sel.style.borderColor = `var(--bs-${statusColors[newStatus] || 'secondary'})`;
+        if (newStatus === 'Done') {
+            document.getElementById('ts-completed-row').classList.remove('d-none');
+            document.getElementById('ts-completed').textContent = new Date().toLocaleString();
+        }
+    }
+}
+
+/* ---------- Time Logs ---------- */
+
+async function loadTimeLogs() {
+    const res = await fetch(`/api/tasks/${taskId}/timelogs`);
+    if (!res.ok) return;
+    const logs = await res.json();
+    document.getElementById('timelog-count').textContent = logs.length;
+    const total = logs.reduce((s, l) => s + l.hours, 0);
+    document.getElementById('timelog-total').textContent = total.toFixed(2) + 'h';
+    const list = document.getElementById('timelogs-list');
+    if (!logs.length) {
+        list.innerHTML = '<div class="text-center text-muted py-2 small">No time logged yet</div>';
+        return;
+    }
+    list.innerHTML = `<table class="table table-sm mb-0">
+        <thead><tr>
+            <th class="text-muted small" style="font-weight:normal">User</th>
+            <th class="text-muted small" style="font-weight:normal">Hours</th>
+            <th class="text-muted small" style="font-weight:normal">Date</th>
+            <th class="text-muted small" style="font-weight:normal">Note</th>
+        </tr></thead>
+        <tbody>${logs.map(l => `<tr>
+            <td class="small">${l.userName}</td>
+            <td class="small"><span class="badge bg-info text-dark">${l.hours}h</span></td>
+            <td class="small">${new Date(l.workDate).toLocaleDateString()}</td>
+            <td class="small text-muted">${l.description ? escHtml(l.description) : '—'}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+async function logTime() {
+    if (!currentUser) { showTimeAlert('danger', 'You must be logged in to log time.'); return; }
+    const hours = parseFloat(document.getElementById('tl-hours').value);
+    const workDate = document.getElementById('tl-date').value;
+    if (!hours || hours <= 0 || !workDate) { showTimeAlert('warning', 'Hours and work date are required.'); return; }
+    const res = await fetch(`/api/tasks/${taskId}/timelogs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            userId: currentUser.id,
+            hours,
+            description: document.getElementById('tl-desc').value || null,
+            workDate: new Date(workDate).toISOString()
+        })
+    });
+    if (res.ok || res.status === 201) {
+        document.getElementById('tl-hours').value = '';
+        document.getElementById('tl-desc').value = '';
+        loadTimeLogs();
+    } else {
+        const d = await res.json();
+        showTimeAlert(res.status === 403 ? 'danger' : 'warning', d.message || 'Error logging time.');
+    }
+}
+
+function showTimeAlert(type, msg) {
+    const el = document.getElementById('timelog-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+    setTimeout(() => el.className = 'alert d-none', 4000);
+}
+
+/* ---------- Comments ---------- */
+
+async function loadComments() {
+    const res = await fetch(`/api/tasks/${taskId}/comments`);
+    if (!res.ok) return;
+    const comments = await res.json();
+    const list = document.getElementById('comments-list');
+    document.getElementById('comment-count').textContent = comments.length;
+    if (!comments.length) {
+        list.innerHTML = '<div class="text-center text-muted py-2 small">No comments yet</div>';
+        return;
+    }
+    list.innerHTML = comments.map(c => {
+        const canDelete = currentUser && (currentUser.id === c.userId || currentUser.role === 'Admin');
+        return `
+        <div class="d-flex gap-2 mb-3" id="comment-${c.id}">
+            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center flex-shrink-0"
+                 style="width:36px;height:36px;font-size:.8rem;font-weight:600">${initials(c.userName)}</div>
+            <div class="flex-grow-1">
+                <div class="d-flex align-items-baseline gap-2 justify-content-between">
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="fw-semibold small">${c.userName}</span>
+                        <span class="text-muted" style="font-size:.75rem">${new Date(c.createdAt).toLocaleString()}</span>
+                    </div>
+                    ${canDelete ? `<button class="btn btn-link btn-sm text-danger p-0" style="font-size:.75rem" onclick="deleteComment(${c.id})">Delete</button>` : ''}
+                </div>
+                <div class="mt-1" style="white-space:pre-wrap">${escHtml(c.content)}</div>
+            </div>
+        </div>`;
+    }).join('<hr class="my-2">');
+}
+
+async function deleteComment(commentId) {
+    if (!currentUser) return;
+    const res = await fetch(`/api/comments/${commentId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    if (res.ok) {
+        loadComments();
+    } else {
+        const d = await res.json();
+        showCommentAlert('danger', d.message || 'Error deleting comment.');
+    }
+}
+
+async function postComment() {
+    const content = document.getElementById('comment-input').value.trim();
+    if (!content) return;
+    if (!currentUser) { showCommentAlert('danger', 'You must be logged in to comment.'); return; }
+    const res = await fetch(`/api/tasks/${taskId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, userId: currentUser.id })
+    });
+    if (res.ok || res.status === 201) {
+        document.getElementById('comment-input').value = '';
+        loadComments();
+    } else {
+        const d = await res.json();
+        showCommentAlert(res.status === 403 ? 'danger' : 'warning', d.message || 'Error posting comment.');
+    }
+}
+
+function showCommentAlert(type, msg) {
+    const el = document.getElementById('comment-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+    setTimeout(() => el.className = 'alert d-none', 4000);
+}
+
+// Set today as default work date
+document.getElementById('tl-date').value = new Date().toISOString().split('T')[0];
+
+// User labels
+const tlLabel = document.getElementById('tl-user-label');
+const cmLabel = document.getElementById('comment-user-label');
+if (currentUser) {
+    const name = currentUser.firstName + ' ' + currentUser.lastName;
+    tlLabel.textContent = name;
+    cmLabel.textContent = name;
+} else {
+    tlLabel.innerHTML = '<a href="/Home/Auth">Login to log time</a>';
+    cmLabel.innerHTML = '<a href="/Home/Auth">Login to comment</a>';
+}
+
+loadTask();
+loadTimeLogs();
+loadComments();
+</script>
+}
