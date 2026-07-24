@@ -105,7 +105,8 @@
 
                 <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
-                        Members <span class="badge bg-secondary" id="member-count">0</span>
+                        <span>Members <span class="badge bg-secondary" id="member-count">0</span></span>
+                        <button class="btn btn-sm btn-outline-primary d-none" id="btn-add-member" onclick="openAddMemberModal()">+ Add Member</button>
                     </div>
                     <div class="card-body p-0">
                         <div id="members-list">
@@ -126,28 +127,28 @@
         </div>
         <div id="kanban-alert" class="alert d-none mb-3"></div>
         <div class="d-flex gap-3 overflow-auto pb-3" id="kanban-board" style="min-height:500px;align-items:flex-start">
-            <div class="kanban-col flex-shrink-0 border rounded p-3 bg-body-secondary" data-status="Todo" style="width:260px">
+            <div class="kanban-col flex-shrink-0" data-status="Todo" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
                     <span class="badge bg-secondary">Todo</span>
                     <span class="badge bg-light text-dark border" id="count-Todo">0</span>
                 </div>
                     <div class="kanban-cards" id="col-Todo" ondragover="event.preventDefault()" ondrop="onDrop(event,'Todo')" style="min-height:80px"></div>
             </div>
-            <div class="kanban-col flex-shrink-0 border rounded p-3 bg-body-secondary" data-status="InProgress" style="width:260px">
+            <div class="kanban-col flex-shrink-0" data-status="InProgress" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
                     <span class="badge bg-primary">In Progress</span>
                     <span class="badge bg-light text-dark border" id="count-InProgress">0</span>
                 </div>
                 <div class="kanban-cards" id="col-InProgress" ondragover="event.preventDefault()" ondrop="onDrop(event,'InProgress')" style="min-height:80px"></div>
             </div>
-            <div class="kanban-col flex-shrink-0 border rounded p-3 bg-body-secondary" data-status="InReview" style="width:260px">
+            <div class="kanban-col flex-shrink-0" data-status="InReview" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
                     <span class="badge bg-warning text-dark">In Review</span>
                     <span class="badge bg-light text-dark border" id="count-InReview">0</span>
                 </div>
                 <div class="kanban-cards" id="col-InReview" ondragover="event.preventDefault()" ondrop="onDrop(event,'InReview')" style="min-height:80px"></div>
             </div>
-            <div class="kanban-col flex-shrink-0 border rounded p-3 bg-body-secondary" data-status="Done" style="width:260px">
+            <div class="kanban-col flex-shrink-0" data-status="Done" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
                     <span class="badge bg-success">Done</span>
                     <span class="badge bg-light text-dark border" id="count-Done">0</span>
@@ -160,6 +161,40 @@
 </div>
 
 <div id="project-error" class="alert alert-danger d-none">Project not found.</div>
+
+<!-- Add Member Modal -->
+<div class="modal fade" id="addMemberModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Member</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="add-member-alert" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">User *</label>
+                    <select class="form-select" id="member-user-select">
+                        <option value="">Select user...</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Role *</label>
+                    <select class="form-select" id="member-role-select">
+                        <option value="0">Member</option>
+                        <option value="1">Contributor</option>
+                        <option value="2">Viewer</option>
+                        <option value="3">ProjectManager</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="addMember()">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Edit Task Modal -->
 <div class="modal fade" id="editTaskModal" tabindex="-1">
@@ -334,7 +369,19 @@ function initials(name) { return name.split(' ').map(n => n[0]).join('').toUpper
 function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 async function loadProject() {
-    const res = await fetch(`/api/projects/${projectId}`);
+    if (!currentUser) {
+        document.getElementById('project-loading').classList.add('d-none');
+        document.getElementById('project-error').textContent = 'You must be logged in to view this project.';
+        document.getElementById('project-error').classList.remove('d-none');
+        return;
+    }
+    const res = await fetch(`/api/projects/${projectId}?requesterId=${currentUser.id}`);
+    if (res.status === 403) {
+        document.getElementById('project-loading').classList.add('d-none');
+        document.getElementById('project-error').textContent = 'Access denied. You are not a member of this project.';
+        document.getElementById('project-error').classList.remove('d-none');
+        return;
+    }
     if (!res.ok) {
         document.getElementById('project-loading').classList.add('d-none');
         document.getElementById('project-error').classList.remove('d-none');
@@ -373,6 +420,9 @@ async function loadProject() {
     if (currentUser) {
         document.getElementById('btn-delete-project').classList.remove('d-none');
         document.getElementById('btn-edit-project').classList.remove('d-none');
+    }
+    if (canManageMembers()) {
+        document.getElementById('btn-add-member').classList.remove('d-none');
     }
     loadMembers();
 }
@@ -488,6 +538,48 @@ function showMemberAlert(type, msg) {
     el.className = `alert alert-${type}`;
     el.textContent = msg;
     setTimeout(() => el.className = 'alert d-none', 4000);
+}
+
+/* ---------- Add Member ---------- */
+
+async function openAddMemberModal() {
+    document.getElementById('add-member-alert').className = 'alert d-none';
+    document.getElementById('member-role-select').value = '0';
+    const sel = document.getElementById('member-user-select');
+    sel.innerHTML = '<option value="">Loading...</option>';
+    const res = await fetch('/api/users');
+    const users = res.ok ? await res.json() : [];
+    sel.innerHTML = '<option value="">Select user...</option>' +
+        users.map(u => `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`).join('');
+    new bootstrap.Modal(document.getElementById('addMemberModal')).show();
+}
+
+async function addMember() {
+    const userId = parseInt(document.getElementById('member-user-select').value);
+    if (!userId) { showAddMemberAlert('warning', 'Select a user.'); return; }
+    const body = {
+        userId,
+        role: parseInt(document.getElementById('member-role-select').value),
+        requesterId: currentUser.id
+    };
+    const res = await fetch(`/api/projects/${projectId}/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('addMemberModal')).hide();
+        loadMembers();
+    } else {
+        showAddMemberAlert('danger', data.message || 'Error adding member.');
+    }
+}
+
+function showAddMemberAlert(type, msg) {
+    const el = document.getElementById('add-member-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
 }
 
 /* ---------- Comments ---------- */

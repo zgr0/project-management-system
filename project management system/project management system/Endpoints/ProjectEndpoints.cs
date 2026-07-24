@@ -82,13 +82,19 @@ namespace project_management_system.Endpoints
                 return Results.Ok(new { items, totalCount = total, page, pageSize });
             }).WithName("GetProjects");
 
-            group.MapGet("/{id}", async (int id, AppDbContext db) =>
+            group.MapGet("/{id}", async (int id, int requesterId, AppDbContext db) =>
             {
                 var project = await db.Projects
                     .Include(p => p.Owner)
                     .Where(p => p.Id == id && !p.IsDeleted)
                     .FirstOrDefaultAsync();
                 if (project == null) return Results.NotFound(new { message = "Project not found." });
+
+                bool canView = await AuthHelper.IsProjectMemberOrOwner(db, id, requesterId)
+                               || await AuthHelper.IsAdmin(db, requesterId);
+                if (!canView)
+                    return Results.Json(new { message = "Access denied. You must be a project member or owner to view this project." }, statusCode: 403);
+
                 return Results.Ok(new
                 {
                     project.Id,

@@ -157,12 +157,11 @@ namespace project_management_system.Endpoints
                 if (task == null)
                     return Results.NotFound(new { message = "Task not found." });
 
-                bool isAdmin = await AuthHelper.IsAdmin(db, req.RequesterId);
-                bool isCreator = task.CreatedByUserId == req.RequesterId;
-                bool isProjectOwner = await AuthHelper.IsProjectOwnerOrAdmin(db, task.ProjectId, req.RequesterId);
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, req.RequesterId)
+                                  || await AuthHelper.IsAdmin(db, req.RequesterId);
 
-                if (!isCreator && !isProjectOwner && !isAdmin)
-                    return Results.Json(new { message = "Access denied. Only the task creator, project owner, or Admin can edit tasks." }, statusCode: 403);
+                if (!authorized)
+                    return Results.Json(new { message = "Access denied. Must be a project member, owner, or Admin to edit tasks." }, statusCode: 403);
 
                 if (req.AssignedToUserId.HasValue)
                 {
@@ -307,12 +306,11 @@ namespace project_management_system.Endpoints
                 if (task == null)
                     return Results.NotFound(new { message = "Task not found." });
 
-                bool isAdmin = await AuthHelper.IsAdmin(db, requesterId);
-                bool isCreator = task.CreatedByUserId == requesterId;
-                bool isProjectOwner = await AuthHelper.IsProjectOwnerOrAdmin(db, task.ProjectId, requesterId);
+                bool canDelete = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, requesterId)
+                                 || await AuthHelper.IsAdmin(db, requesterId);
 
-                if (!isCreator && !isProjectOwner && !isAdmin)
-                    return Results.Json(new { message = "Access denied. Only the task creator, project owner, or Admin can delete tasks." }, statusCode: 403);
+                if (!canDelete)
+                    return Results.Json(new { message = "Access denied. Must be a project member, owner, or Admin to delete tasks." }, statusCode: 403);
 
                 task.IsDeleted = true;
                 task.UpdatedAt = DateTime.UtcNow;

@@ -6,6 +6,7 @@ using project_management_system.Models;
 namespace project_management_system.Endpoints
 {
     public record RegisterRequest(string FirstName, string LastName, string Email, string Password);
+    public record ChangePasswordRequest(int UserId, string CurrentPassword, string NewPassword);
 
     public class AuthEndpoints
     {
@@ -44,6 +45,20 @@ namespace project_management_system.Endpoints
                 }
                 return Results.Ok(new { message = "Giriş Başarılı", userId = user.Id, firstName = user.FirstName, lastName = user.LastName, email = user.Email, role = user.Role });
             }).WithName("LoginUser");
+            group.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db) =>
+            {
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == req.UserId && !u.IsDeleted);
+                if (user == null)
+                    return Results.NotFound(new { message = "User not found." });
+                if (!BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
+                    return Results.BadRequest(new { message = "Current password is incorrect." });
+                if (req.NewPassword.Length < 6)
+                    return Results.BadRequest(new { message = "New password must be at least 6 characters." });
+                user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+                user.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = "Password changed successfully." });
+            }).WithName("ChangePassword");
         }
     }
 }
