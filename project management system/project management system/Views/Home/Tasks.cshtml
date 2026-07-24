@@ -59,6 +59,70 @@
     </div>
 </div>
 
+<!-- Edit Task Modal -->
+<div class="modal fade" id="editTaskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit Task <span id="edit-task-id-label" class="text-muted small"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="edit-task-alert" class="alert d-none"></div>
+                <input type="hidden" id="edit-task-id" />
+                <div class="mb-3">
+                    <label class="form-label">Title *</label>
+                    <input type="text" class="form-control" id="edit-task-title" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <textarea class="form-control" id="edit-task-desc" rows="2"></textarea>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Assigned To</label>
+                        <select class="form-select" id="edit-task-assigned-to">
+                            <option value="">Unassigned</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Status *</label>
+                        <select class="form-select" id="edit-task-status">
+                            <option value="0">Todo</option>
+                            <option value="1">InProgress</option>
+                            <option value="2">InReview</option>
+                            <option value="3">Done</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Priority *</label>
+                        <select class="form-select" id="edit-task-priority">
+                            <option value="0">Low</option>
+                            <option value="1">Medium</option>
+                            <option value="2">High</option>
+                            <option value="3">Critical</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Due Date</label>
+                        <input type="date" class="form-control" id="edit-task-due" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Estimated Hours</label>
+                        <input type="number" class="form-control" id="edit-task-est-hours" min="0" step="0.5" placeholder="e.g. 4.5" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveEditTask()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Create Task Modal -->
 <div class="modal fade" id="createTaskModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -190,7 +254,7 @@ async function loadTasks() {
             <td>${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
             <td>${t.estimatedHours != null ? t.estimatedHours + 'h' : '<span class="text-muted">-</span>'}</td>
             <td>${new Date(t.createdAt).toLocaleDateString()}</td>
-            <td>${currentUser ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
+            <td class="text-nowrap">${currentUser ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTask(${t.id})">Edit</button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
         </tr>`).join('');
 }
 
@@ -293,6 +357,72 @@ async function deleteTask(taskId, taskTitle) {
         loadTasks();
     } else {
         showAlert('tasks-alert', 'danger', data.message || 'Error deleting task.');
+    }
+}
+
+const statusIntMap = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
+const priorityIntMap = { Low: 0, Medium: 1, High: 2, Critical: 3 };
+
+async function openEditTask(taskId) {
+    if (!currentUser) return;
+    const res = await fetch(`/api/tasks/${taskId}`);
+    if (!res.ok) { showAlert('tasks-alert', 'danger', 'Failed to load task.'); return; }
+    const t = await res.json();
+
+    document.getElementById('edit-task-id').value = t.id;
+    document.getElementById('edit-task-id-label').textContent = `#${t.id}`;
+    document.getElementById('edit-task-title').value = t.title;
+    document.getElementById('edit-task-desc').value = t.description || '';
+    document.getElementById('edit-task-status').value = statusIntMap[t.status] ?? 0;
+    document.getElementById('edit-task-priority').value = priorityIntMap[t.priority] ?? 1;
+    document.getElementById('edit-task-due').value = t.dueDate ? t.dueDate.split('T')[0] : '';
+    document.getElementById('edit-task-est-hours').value = t.estimatedHours ?? '';
+    document.getElementById('edit-task-alert').className = 'alert d-none';
+
+    await loadUsersSelectInto('edit-task-assigned-to', t.assignedToUserId);
+
+    new bootstrap.Modal(document.getElementById('editTaskModal')).show();
+}
+
+async function loadUsersSelectInto(selectId, selectedId) {
+    const res = await fetch('/api/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    const sel = document.getElementById(selectId);
+    sel.innerHTML = '<option value="">Unassigned</option>';
+    users.filter(u => !u.isDeleted).forEach(u => {
+        sel.innerHTML += `<option value="${u.id}" ${u.id === selectedId ? 'selected' : ''}>${u.firstName} ${u.lastName} (${u.email})</option>`;
+    });
+}
+
+async function saveEditTask() {
+    const title = document.getElementById('edit-task-title').value.trim();
+    if (!title) { showAlert('edit-task-alert', 'warning', 'Title is required.'); return; }
+    const taskId = document.getElementById('edit-task-id').value;
+    const dueVal = document.getElementById('edit-task-due').value;
+    const estVal = document.getElementById('edit-task-est-hours').value;
+    const assignedVal = document.getElementById('edit-task-assigned-to').value;
+    const body = {
+        requesterId: currentUser.id,
+        title,
+        description: document.getElementById('edit-task-desc').value || null,
+        status: parseInt(document.getElementById('edit-task-status').value),
+        priority: parseInt(document.getElementById('edit-task-priority').value),
+        dueDate: dueVal ? new Date(dueVal).toISOString() : null,
+        estimatedHours: estVal ? parseFloat(estVal) : null,
+        assignedToUserId: assignedVal ? parseInt(assignedVal) : null
+    };
+    const res = await fetch(`/api/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('editTaskModal')).hide();
+        loadTasks();
+    } else {
+        const d = await res.json();
+        showAlert('edit-task-alert', 'danger', d.message || 'Error saving task.');
     }
 }
 
