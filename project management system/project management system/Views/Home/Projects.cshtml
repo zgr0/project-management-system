@@ -19,7 +19,11 @@
                     <option>Completed</option><option>Cancelled</option>
                 </select>
             </div>
-            <div class="col-auto">
+            <div class="col-auto d-flex align-items-end">
+                <div class="form-check mb-1 me-3">
+                    <input class="form-check-input" type="checkbox" id="filter-my-projects" onchange="loadProjects()">
+                    <label class="form-check-label" for="filter-my-projects">My Projects</label>
+                </div>
                 <button class="btn btn-sm btn-outline-secondary" onclick="loadProjects()">Apply</button>
             </div>
         </div>
@@ -140,7 +144,7 @@ const statusColors = {
 };
 let currentPage = 1;
 let totalCount = 0;
-const pageSize = 10;
+const pageSize = 5;
 
 function badge(val) {
     return `<span class="badge bg-${statusColors[val] || 'secondary'}">${val}</span>`;
@@ -199,8 +203,10 @@ function renderMemberList() {
 
 async function loadProjects() {
     const status = document.getElementById('filter-status').value;
+    const myProjects = document.getElementById('filter-my-projects').checked;
     let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}`;
     if (status) url += `&status=${status}`;
+    if (myProjects && currentUser) url += `&userId=${currentUser.id}`;
     const res = await fetch(url);
     if (!res.ok) return;
     const data = await res.json();
@@ -298,6 +304,10 @@ async function deleteProject(projectId, projectName) {
         showPageAlert('projects-alert', 'danger', data.message || 'Error deleting project.');
     }
 }
+
+['filter-status','filter-my-projects'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => { currentPage = 1; });
+});
 
 document.getElementById('createProjectModal').addEventListener('show.bs.modal', () => {
     document.getElementById('proj-name').value = '';

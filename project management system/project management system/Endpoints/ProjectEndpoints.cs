@@ -50,7 +50,7 @@ namespace project_management_system.Endpoints
                 return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Name, project.Status, project.CreatedAt });
             }).WithName("CreateProject");
 
-            group.MapGet("/", async (AppDbContext db, int page = 1, int pageSize = 10, string? status = null) =>
+            group.MapGet("/", async (AppDbContext db, int page = 1, int pageSize = 10, string? status = null, int? userId = null) =>
             {
                 var query = db.Projects
                     .Where(p => !p.IsDeleted)
@@ -58,6 +58,14 @@ namespace project_management_system.Endpoints
 
                 if (!string.IsNullOrEmpty(status) && Enum.TryParse<ProjectStatus>(status, ignoreCase: true, out var parsedStatus))
                     query = query.Where(p => p.Status == parsedStatus);
+
+                if (userId.HasValue)
+                {
+                    var memberProjectIds = db.ProjectMembers
+                        .Where(m => m.UserId == userId.Value && m.IsActive)
+                        .Select(m => m.ProjectId);
+                    query = query.Where(p => p.OwnerId == userId.Value || memberProjectIds.Contains(p.Id));
+                }
 
                 var total = await query.CountAsync();
 

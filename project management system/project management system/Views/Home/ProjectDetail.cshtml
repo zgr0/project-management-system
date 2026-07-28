@@ -674,9 +674,10 @@ const statusOrder = ['Todo', 'InProgress', 'InReview', 'Done'];
 let _dragTaskId = null;
 
 async function loadKanban() {
-    const res = await fetch(`/api/tasks?projectId=${projectId}`);
+    const res = await fetch(`/api/tasks?projectId=${projectId}&pageSize=1000`);
     if (!res.ok) { showKanbanAlert('danger', 'Failed to load tasks.'); return; }
-    const tasks = await res.json();
+    const data = await res.json();
+    const tasks = data.items ?? [];
 
     document.getElementById('kanban-task-count').textContent = `${tasks.length} task${tasks.length !== 1 ? 's' : ''}`;
 

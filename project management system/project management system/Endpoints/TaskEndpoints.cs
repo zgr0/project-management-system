@@ -79,7 +79,7 @@ namespace project_management_system.Endpoints
                 });
             }).WithName("CreateTask");
 
-            group.MapGet("/", async (AppDbContext db, string? projectId = null, string? status = null, string? priority = null) =>
+            group.MapGet("/", async (AppDbContext db, string? projectId = null, string? status = null, string? priority = null, int? assignedToUserId = null, int page = 1, int pageSize = 10) =>
             {
                 var query = db.Tasks
                     .Where(t => !t.IsDeleted)
@@ -94,8 +94,15 @@ namespace project_management_system.Endpoints
                 if (!string.IsNullOrEmpty(priority) && Enum.TryParse<ModelTaskPriority>(priority, ignoreCase: true, out var parsedPriority))
                     query = query.Where(t => t.Priority == parsedPriority);
 
+                if (assignedToUserId.HasValue)
+                    query = query.Where(t => t.AssignedToUserId == assignedToUserId.Value);
+
+                var total = await query.CountAsync();
+
                 var items = await query
                     .OrderByDescending(t => t.CreatedAt)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
                     .Select(t => new
                     {
                         t.Id,
@@ -112,8 +119,26 @@ namespace project_management_system.Endpoints
                     })
                     .ToListAsync();
 
-                return Results.Ok(items);
+                return Results.Ok(new { items, totalCount = total, page, pageSize });
             }).WithName("GetTasks");
+
+            group.MapGet("/stats", async (AppDbContext db) =>
+            {
+                var counts = await db.Tasks
+                    .Where(t => !t.IsDeleted)
+                    .GroupBy(t => t.Status)
+                    .Select(g => new { Status = g.Key, Count = g.Count() })
+                    .ToListAsync();
+
+                var map = counts.ToDictionary(x => x.Status, x => x.Count);
+                return Results.Ok(new
+                {
+                    todo       = map.GetValueOrDefault(ModelTaskStatus.Todo, 0),
+                    inProgress = map.GetValueOrDefault(ModelTaskStatus.InProgress, 0),
+                    inReview   = map.GetValueOrDefault(ModelTaskStatus.InReview, 0),
+                    done       = map.GetValueOrDefault(ModelTaskStatus.Done, 0),
+                });
+            }).WithName("GetTaskStats");
 
             group.MapGet("/{id}", async (int id, AppDbContext db) =>
             {

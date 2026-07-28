@@ -1,0 +1,62 @@
+using Microsoft.EntityFrameworkCore;
+using project_management_system.Data;
+
+namespace project_management_system.Endpoints
+{
+    public class ActivityEndpoints
+    {
+        public static void MapActivityEndpoints(WebApplication app)
+        {
+            app.MapGet("/api/activity", async (AppDbContext db, int limit = 10) =>
+            {
+                var comments = await db.Comments
+                    .Include(c => c.User)
+                    .Include(c => c.Task)
+                    .Include(c => c.Project)
+                    .Where(c => !c.IsDeleted)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .Take(limit)
+                    .Select(c => new
+                    {
+                        type      = "comment",
+                        message   = c.Content,
+                        userName  = c.User.FirstName + " " + c.User.LastName,
+                        context   = c.Task != null ? "Task: " + c.Task.Title
+                                  : c.Project != null ? "Project: " + c.Project.Name
+                                  : "",
+                        linkType  = c.TaskId != null ? "task" : "project",
+                        linkId    = c.TaskId ?? c.ProjectId,
+                        createdAt = c.CreatedAt
+                    })
+                    .ToListAsync();
+
+                var histories = await db.TaskHistories
+                    .Include(h => h.ChangedByUser)
+                    .Include(h => h.Task)
+                    .OrderByDescending(h => h.CreatedAt)
+                    .Take(limit)
+                    .Select(h => new
+                    {
+                        type      = "history",
+                        message   = h.OldValue != null
+                                    ? $"Status: {h.OldValue} → {h.NewValue}"
+                                    : h.Description ?? "Updated",
+                        userName  = h.ChangedByUser.FirstName + " " + h.ChangedByUser.LastName,
+                        context   = "Task: " + h.Task.Title,
+                        linkType  = "task",
+                        linkId    = (int?)h.TaskId,
+                        createdAt = h.CreatedAt
+                    })
+                    .ToListAsync();
+
+                var feed = comments.Cast<object>()
+                    .Concat(histories.Cast<object>())
+                    .OrderByDescending(x => (DateTime)x.GetType().GetProperty("createdAt")!.GetValue(x)!)
+                    .Take(limit)
+                    .ToList();
+
+                return Results.Ok(feed);
+            }).WithTags("Activity").WithName("GetActivity");
+        }
+    }
+}

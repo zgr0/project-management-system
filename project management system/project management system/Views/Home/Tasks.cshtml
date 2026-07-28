@@ -28,7 +28,11 @@
                     <option>High</option><option>Critical</option>
                 </select>
             </div>
-            <div class="col-auto">
+            <div class="col-auto d-flex align-items-end">
+                <div class="form-check mb-1 me-3">
+                    <input class="form-check-input" type="checkbox" id="filter-my-tasks" onchange="loadTasks()">
+                    <label class="form-check-label" for="filter-my-tasks">My Tasks</label>
+                </div>
                 <button class="btn btn-sm btn-outline-secondary" onclick="loadTasks()">Apply</button>
             </div>
             <div class="col d-flex justify-content-end">
@@ -54,8 +58,13 @@
             </tbody>
         </table>
     </div>
-    <div class="card-footer">
+    <div class="card-footer d-flex justify-content-between align-items-center">
         <small id="tasks-count" class="text-muted"></small>
+        <div>
+            <button class="btn btn-sm btn-outline-secondary" id="tasks-btn-prev" onclick="changeTaskPage(-1)" disabled>&laquo; Prev</button>
+            <span class="mx-2" id="tasks-page-info">Page 1</span>
+            <button class="btn btn-sm btn-outline-secondary" id="tasks-btn-next" onclick="changeTaskPage(1)">Next &raquo;</button>
+        </div>
     </div>
 </div>
 
@@ -205,6 +214,10 @@
 @section Scripts {
 <script>
 const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+let currentTaskPage = 1;
+let totalTaskCount = 0;
+const taskPageSize = 5;
+
 const statusColors = {
     Todo: 'secondary', InProgress: 'info', InReview: 'warning', Done: 'success',
     Low: 'light', Medium: 'info', High: 'warning', Critical: 'danger'
@@ -217,19 +230,26 @@ function badge(val, textDark = false) {
 }
 
 async function loadTasks() {
-    let url = '/api/tasks?';
+    let url = `/api/tasks?page=${currentTaskPage}&pageSize=${taskPageSize}&`;
     const pid = document.getElementById('filter-project-id').value;
     const status = document.getElementById('filter-status').value;
     const priority = document.getElementById('filter-priority').value;
+    const myTasks = document.getElementById('filter-my-tasks').checked;
     if (pid) url += `projectId=${pid}&`;
     if (status) url += `status=${status}&`;
     if (priority) url += `priority=${priority}&`;
+    if (myTasks && currentUser) url += `assignedToUserId=${currentUser.id}&`;
 
     const res = await fetch(url);
     if (!res.ok) return;
-    const tasks = await res.json();
+    const data = await res.json();
+    totalTaskCount = data.totalCount;
+    const tasks = data.items;
     const tbody = document.getElementById('tasks-body');
-    document.getElementById('tasks-count').textContent = `Total: ${tasks.length}`;
+    document.getElementById('tasks-count').textContent = `Total: ${totalTaskCount}`;
+    document.getElementById('tasks-page-info').textContent = `Page ${currentTaskPage}`;
+    document.getElementById('tasks-btn-prev').disabled = currentTaskPage <= 1;
+    document.getElementById('tasks-btn-next').disabled = currentTaskPage * taskPageSize >= totalTaskCount;
     if (!tasks.length) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">No tasks found</td></tr>';
         return;
@@ -256,6 +276,11 @@ async function loadTasks() {
             <td>${new Date(t.createdAt).toLocaleDateString()}</td>
             <td class="text-nowrap">${currentUser ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTask(${t.id})">Edit</button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
         </tr>`).join('');
+}
+
+function changeTaskPage(delta) {
+    currentTaskPage += delta;
+    loadTasks();
 }
 
 async function loadProjectsSelect() {
@@ -425,6 +450,10 @@ async function saveEditTask() {
         showAlert('edit-task-alert', 'danger', d.message || 'Error saving task.');
     }
 }
+
+['filter-project-id','filter-status','filter-priority','filter-my-tasks'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => { currentTaskPage = 1; });
+});
 
 document.getElementById('createTaskModal').addEventListener('show.bs.modal', () => {
     loadProjectsSelect();

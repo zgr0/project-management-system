@@ -62,11 +62,13 @@ UserEndpoint.MapUserEndpoints(app);
 ProjectEndpoints.MapProjectEndpoints(app);
 TaskEndpoints.MapTaskEndpoints(app);
 CommentEndpoints.MapCommentEndpoints(app);
+ActivityEndpoints.MapActivityEndpoints(app);
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
+    await project_management_system.Data.DbSeeder.SeedAsync(db);
 }
 
 app.Run();

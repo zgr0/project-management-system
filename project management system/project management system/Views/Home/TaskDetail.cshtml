@@ -97,15 +97,15 @@
             <div class="card">
                 <div class="card-header fw-semibold">Comments <span class="badge bg-secondary" id="comment-count">0</span></div>
                 <div class="card-body">
-                    <div id="comments-list" class="mb-3">
-                        <div class="text-center text-muted py-2 small">No comments yet</div>
-                    </div>
                     <div id="comment-alert" class="alert d-none"></div>
                     <div class="d-flex gap-2">
                         <textarea class="form-control" id="comment-input" rows="2" placeholder="Write a comment..."></textarea>
                         <button class="btn btn-primary align-self-end" onclick="postComment()">Post</button>
                     </div>
-                    <div class="text-muted small mt-1">Posting as: <span id="comment-user-label" class="fw-semibold"></span></div>
+                    <div class="text-muted small mt-1 mb-3">Posting as: <span id="comment-user-label" class="fw-semibold"></span></div>
+                    <div id="comments-list">
+                        <div class="text-center text-muted py-2 small">No comments yet</div>
+                    </div>
                 </div>
             </div>
         </div>
