@@ -18,35 +18,35 @@ namespace project_management_system.Data
                     FirstName = "Ahmet", LastName = "Yılmaz",
                     Email = "ahmet@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = "Admin", Department = "Yönetim",
+                    Role = RoleEnum.Admin, Department = "Yönetim",
                     CreatedAt = now.AddDays(-120), IsActive = true
                 },
                 new() {
                     FirstName = "Zeynep", LastName = "Kaya",
                     Email = "zeynep@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = "User", Department = "Ürün",
+                    Role = RoleEnum.ProjectManager, Department = "Ürün",
                     CreatedAt = now.AddDays(-100), IsActive = true
                 },
                 new() {
                     FirstName = "Burak", LastName = "Demir",
                     Email = "burak@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = "User", Department = "Yazılım",
+                    Role = RoleEnum.TeamMember, Department = "Yazılım",
                     CreatedAt = now.AddDays(-90), IsActive = true
                 },
                 new() {
                     FirstName = "Selin", LastName = "Çelik",
                     Email = "selin@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = "User", Department = "Yazılım",
+                    Role = RoleEnum.TeamMember, Department = "Yazılım",
                     CreatedAt = now.AddDays(-80), IsActive = true
                 },
                 new() {
                     FirstName = "Murat", LastName = "Arslan",
                     Email = "murat@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = "User", Department = "Tasarım",
+                    Role = RoleEnum.TeamMember, Department = "Tasarım",
                     CreatedAt = now.AddDays(-70), IsActive = true
                 },
             };
@@ -103,18 +103,18 @@ namespace project_management_system.Data
             var members = new List<ProjectMemberModel>
             {
                 // P1
-                new() { ProjectId = p1.Id, UserId = zeynep.Id, Role = ProjectMemberRole.ProjectManager, JoinedAt = now.AddDays(-60), IsActive = true },
-                new() { ProjectId = p1.Id, UserId = burak.Id,  Role = ProjectMemberRole.Contributor,    JoinedAt = now.AddDays(-58), IsActive = true },
-                new() { ProjectId = p1.Id, UserId = selin.Id,  Role = ProjectMemberRole.Contributor,    JoinedAt = now.AddDays(-55), IsActive = true },
-                new() { ProjectId = p1.Id, UserId = murat.Id,  Role = ProjectMemberRole.Member,         JoinedAt = now.AddDays(-50), IsActive = true },
+                new() { ProjectId = p1.Id, UserId = zeynep.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-60), IsActive = true },
+                new() { ProjectId = p1.Id, UserId = burak.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-58), IsActive = true },
+                new() { ProjectId = p1.Id, UserId = selin.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-55), IsActive = true },
+                new() { ProjectId = p1.Id, UserId = murat.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-50), IsActive = true },
                 // P2
-                new() { ProjectId = p2.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.ProjectManager, JoinedAt = now.AddDays(-20), IsActive = true },
-                new() { ProjectId = p2.Id, UserId = murat.Id,  Role = ProjectMemberRole.Contributor,    JoinedAt = now.AddDays(-18), IsActive = true },
-                new() { ProjectId = p2.Id, UserId = selin.Id,  Role = ProjectMemberRole.Viewer,         JoinedAt = now.AddDays(-15), IsActive = true },
+                new() { ProjectId = p2.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-20), IsActive = true },
+                new() { ProjectId = p2.Id, UserId = murat.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-18), IsActive = true },
+                new() { ProjectId = p2.Id, UserId = selin.Id,  Role = ProjectMemberRole.Viewer, JoinedAt = now.AddDays(-15), IsActive = true },
                 // P3
-                new() { ProjectId = p3.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.ProjectManager, JoinedAt = now.AddDays(-90), IsActive = true },
-                new() { ProjectId = p3.Id, UserId = burak.Id,  Role = ProjectMemberRole.Contributor,    JoinedAt = now.AddDays(-88), IsActive = true },
-                new() { ProjectId = p3.Id, UserId = zeynep.Id, Role = ProjectMemberRole.Member,         JoinedAt = now.AddDays(-85), IsActive = true },
+                new() { ProjectId = p3.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-90), IsActive = true },
+                new() { ProjectId = p3.Id, UserId = burak.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-88), IsActive = true },
+                new() { ProjectId = p3.Id, UserId = zeynep.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-85), IsActive = true },
             };
 
             db.ProjectMembers.AddRange(members);

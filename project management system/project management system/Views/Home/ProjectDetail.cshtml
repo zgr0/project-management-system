@@ -182,9 +182,7 @@
                     <label class="form-label">Role *</label>
                     <select class="form-select" id="member-role-select">
                         <option value="0">Member</option>
-                        <option value="1">Contributor</option>
-                        <option value="2">Viewer</option>
-                        <option value="3">ProjectManager</option>
+                        <option value="1">Viewer</option>
                     </select>
                 </div>
             </div>
@@ -355,12 +353,12 @@ let projectOwnerId = null;
 const statusColors = {
     Planning: 'secondary', Active: 'success', OnHold: 'warning', Completed: 'primary', Cancelled: 'danger'
 };
-const roleColors = { Member: 'secondary', Contributor: 'info', Viewer: 'light text-dark', ProjectManager: 'primary' };
+const roleColors = { Viewer: 'secondary', TeamMember: 'info', ProjectManager: 'light text-dark', Admin: 'primary' };
 
 function canManageMembers() {
     if (!currentUser) return false;
-    if (currentUser.role === 'Admin') return true;
-    return projectOwnerId != null && currentUser.id === projectOwnerId;
+    if (currentUser.role === 'Admin'|| currentUser.role === 'ProjectManager') return true;
+            return projectOwnerId != null && currentUser.id === projectOwnerId && (currentUser.role === 'ProjectManager' || currentUser.role === 'Admin');
 }
 
 function fmtDate(d) { return d ? new Date(d).toLocaleDateString() : '—'; }
@@ -417,12 +415,12 @@ async function loadProject() {
     document.getElementById('detail-owner-email').textContent = p.ownerEmail;
     document.getElementById('owner-avatar').textContent = initials(p.ownerName);
 
-    if (currentUser) {
-        document.getElementById('btn-delete-project').classList.remove('d-none');
-        document.getElementById('btn-edit-project').classList.remove('d-none');
-    }
+    
     if (canManageMembers()) {
         document.getElementById('btn-add-member').classList.remove('d-none');
+
+                document.getElementById('btn-delete-project').classList.remove('d-none');
+                document.getElementById('btn-edit-project').classList.remove('d-none');
     }
     loadMembers();
 }
@@ -494,6 +492,12 @@ async function loadMembers() {
     if (!res.ok) return;
     const members = await res.json();
     document.getElementById('member-count').textContent = members.length;
+    if (currentUser) {
+        const myMembership = members.find(m => m.userId === currentUser.id);
+        if (myMembership?.projectRole === 'Viewer') {
+            document.getElementById('btn-add-task')?.remove();
+        }
+    }
     const list = document.getElementById('members-list');
     const canRemove = canManageMembers();
     if (!members.length) {
@@ -556,11 +560,13 @@ async function openAddMemberModal() {
 
 async function addMember() {
     const userId = parseInt(document.getElementById('member-user-select').value);
+     const rolevalue = parseInt(document.getElementById('member-role-select').value) ===1;
     if (!userId) { showAddMemberAlert('warning', 'Select a user.'); return; }
     const body = {
         userId,
         role: parseInt(document.getElementById('member-role-select').value),
-        requesterId: currentUser.id
+        requesterId: currentUser.id,
+        isViewer: rolevalue
     };
     const res = await fetch(`/api/projects/${projectId}/members`, {
         method: 'POST',
@@ -595,7 +601,7 @@ async function loadComments() {
         return;
     }
     list.innerHTML = comments.map(c => {
-        const canDelete = currentUser && (currentUser.id === c.userId || currentUser.role === 'Admin');
+        const canDelete = currentUser && (currentUser.id === c.userId || currentUser.role === 'Admin' || currentUser.role === 'ProjectManager' );
         return `
         <div class="d-flex gap-2 mb-3" id="comment-${c.id}">
             <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center flex-shrink-0"

@@ -1,0 +1,280 @@
+@{
+    ViewData["Title"] = "Admin Panel";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel — ProjectManager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f8f9fa; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-light bg-white border-bottom mb-4">
+    <div class="container">
+        <span class="navbar-brand fw-bold">ProjectManager <span class="badge bg-danger ms-1" style="font-size:.65rem">ADMIN</span></span>
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-muted small" id="nav-username"></span>
+            <a href="/" class="btn btn-sm btn-outline-secondary">← App</a>
+            <button class="btn btn-sm btn-outline-danger" onclick="adminLogout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+
+<div id="admin-access-denied" class="alert alert-danger d-none">
+    Access denied. Admin only. <a href="/admin/login">Login</a>
+</div>
+
+<div id="admin-content" class="d-none">
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-primary" id="stat-total">—</div>
+                    <div class="text-muted small">Total Users</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-danger" id="stat-admin">—</div>
+                    <div class="text-muted small">Admins</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-success" id="stat-pm">—</div>
+                    <div class="text-muted small">Project Managers</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-info" id="stat-tm">—</div>
+                    <div class="text-muted small">Team Members</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+            Users
+            <input type="text" class="form-control form-control-sm w-auto" id="search-input" placeholder="Search..." oninput="filterUsers()">
+        </div>
+        <div class="card-body p-0">
+            <div id="users-alert" class="alert d-none m-3"></div>
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th><th>Name</th><th>Email</th><th>Department</th><th>Role</th><th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="users-body">
+                    <tr><td colspan="6" class="text-center text-muted py-3">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- Change Role Modal -->
+<div class="modal fade" id="changeRoleModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Change Role</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="role-alert" class="alert d-none"></div>
+                <p class="text-muted small mb-3">User: <strong id="role-username"></strong></p>
+                <label class="form-label">New Role</label>
+                <select class="form-select" id="role-select">
+                    <option value="Admin">Admin</option>
+                    <option value="ProjectManager">Project Manager</option>
+                    <option value="TeamMember">Team Member</option>
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveRole()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Reset Password Modal -->
+<div class="modal fade" id="resetPwModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Reset Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="pw-alert" class="alert d-none"></div>
+                <p class="text-muted small mb-3">User: <strong id="pw-username"></strong></p>
+                <label class="form-label">New Password *</label>
+                <input type="password" class="form-control" id="pw-new" autocomplete="new-password" />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" onclick="savePassword()">Reset</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+let allUsers = [];
+let selectedUserId = null;
+
+const roleColors = { Admin: 'danger', ProjectManager: 'success', TeamMember: 'info' };
+const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">${r}</span>`;
+
+(async function init() {
+    if (!currentUser || currentUser.role !== 'Admin') {
+        document.getElementById('admin-access-denied').classList.remove('d-none');
+        return;
+    }
+    document.getElementById('nav-username').textContent = currentUser.firstName + ' ' + currentUser.lastName;
+    document.getElementById('admin-content').classList.remove('d-none');
+    await loadUsers();
+})();
+
+async function loadUsers() {
+    const res = await fetch('/api/users');
+    if (!res.ok) { showUsersAlert('danger', 'Failed to load users.'); return; }
+    allUsers = await res.json();
+    updateStats();
+    renderTable(allUsers);
+}
+
+function updateStats() {
+    document.getElementById('stat-total').textContent = allUsers.length;
+    document.getElementById('stat-admin').textContent = allUsers.filter(u => u.role === 'Admin').length;
+    document.getElementById('stat-pm').textContent = allUsers.filter(u => u.role === 'ProjectManager').length;
+    document.getElementById('stat-tm').textContent = allUsers.filter(u => u.role === 'TeamMember').length;
+}
+
+function filterUsers() {
+    const q = document.getElementById('search-input').value.toLowerCase();
+    const filtered = allUsers.filter(u =>
+        (u.firstName + ' ' + u.lastName).toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.department || '').toLowerCase().includes(q)
+    );
+    renderTable(filtered);
+}
+
+function renderTable(users) {
+    const tbody = document.getElementById('users-body');
+    if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No users found.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = users.map(u => `
+        <tr>
+            <td class="text-muted small">${u.id}</td>
+            <td class="fw-semibold">${u.firstName} ${u.lastName}</td>
+            <td class="text-muted small">${u.email}</td>
+            <td class="text-muted small">${u.department || '—'}</td>
+            <td>${roleBadge(u.role)}</td>
+            <td>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-primary" onclick="openRoleModal(${u.id}, '${u.firstName} ${u.lastName}', '${u.role}')">Role</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="openPwModal(${u.id}, '${u.firstName} ${u.lastName}')">Reset PW</button>
+                </div>
+            </td>
+        </tr>`).join('');
+}
+
+function openRoleModal(userId, name, currentRole) {
+    selectedUserId = userId;
+    document.getElementById('role-username').textContent = name;
+    document.getElementById('role-select').value = currentRole;
+    document.getElementById('role-alert').className = 'alert d-none';
+    new bootstrap.Modal(document.getElementById('changeRoleModal')).show();
+}
+
+async function saveRole() {
+    const newRole = document.getElementById('role-select').value;
+    const res = await fetch(`/api/users/${selectedUserId}/role?requesterId=${currentUser.id}&newRole=${newRole}`, {
+        method: 'PATCH'
+    });
+    const data = await res.json();
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('changeRoleModal')).hide();
+        await loadUsers();
+        showUsersAlert('success', data.message || 'Role updated.');
+    } else {
+        const el = document.getElementById('role-alert');
+        el.className = 'alert alert-danger';
+        el.textContent = data.message || 'Error updating role.';
+    }
+}
+
+function openPwModal(userId, name) {
+    selectedUserId = userId;
+    document.getElementById('pw-username').textContent = name;
+    document.getElementById('pw-new').value = '';
+    document.getElementById('pw-alert').className = 'alert d-none';
+    new bootstrap.Modal(document.getElementById('resetPwModal')).show();
+}
+
+async function savePassword() {
+    const newPassword = document.getElementById('pw-new').value;
+    if (!newPassword) {
+        const el = document.getElementById('pw-alert');
+        el.className = 'alert alert-warning';
+        el.textContent = 'Password required.';
+        return;
+    }
+    const res = await fetch(`/api/users/${selectedUserId}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requesterId: currentUser.id, newPassword })
+    });
+    const data = await res.json();
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('resetPwModal')).hide();
+        showUsersAlert('success', data.message || 'Password reset.');
+    } else {
+        const el = document.getElementById('pw-alert');
+        el.className = 'alert alert-danger';
+        el.textContent = data.message || 'Error resetting password.';
+    }
+}
+
+function showUsersAlert(type, msg) {
+    const el = document.getElementById('users-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+    setTimeout(() => el.className = 'alert d-none', 4000);
+}
+
+function adminLogout() {
+    localStorage.removeItem('currentUser');
+    window.location.href = '/admin/login';
+}
+</script>
+</body>
+</html>

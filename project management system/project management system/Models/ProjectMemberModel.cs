@@ -8,15 +8,13 @@ namespace project_management_system.Models
         public ProjectModel Project { get; set; } = null!;
         public int UserId { get; set; }
         public UserModel User { get; set; } = null!;
-        public ProjectMemberRole Role { get; set; }
+        public ProjectMemberRole Role { get; set; } = ProjectMemberRole.Member;
         public DateTime JoinedAt { get; set; }
         public bool IsActive { get; set; }
     }
     public enum ProjectMemberRole
     {
         Member,
-        Contributor,
         Viewer,
-        ProjectManager
     }
 }

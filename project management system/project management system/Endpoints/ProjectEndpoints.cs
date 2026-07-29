@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
-
+using Microsoft.AspNetCore.Identity.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 namespace project_management_system.Endpoints
 {
     public record CreateProjectRequest(
@@ -10,10 +12,11 @@ namespace project_management_system.Endpoints
         DateTime StartDate,
         DateTime? EndDate,
         ProjectStatus Status,
-        int OwnerId
+        int OwnerId,
+        int RequesterId
     );
 
-    public record AddProjectMemberRequest(int UserId, ProjectMemberRole Role, int RequesterId);
+    public record AddProjectMemberRequest(int UserId,  ProjectMemberRole Role, int RequesterId);
     public record UpdateProjectRequest(int RequesterId, string Name, string? Description, DateTime StartDate, DateTime? EndDate, ProjectStatus Status);
 
     public class ProjectEndpoints
@@ -24,6 +27,13 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/", async (CreateProjectRequest request, AppDbContext db) =>
             {
+                
+                var userRole = await db.Users.Where(u => u.Id == request.RequesterId).Select(u => u.Role).FirstOrDefaultAsync();
+                
+                if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager)
+                {
+                    return Results.Forbid();
+                }
                 if (string.IsNullOrWhiteSpace(request.Name))
                     return Results.BadRequest(new { message = "Proje adı zorunludur." });
 
@@ -52,6 +62,12 @@ namespace project_management_system.Endpoints
 
             group.MapGet("/", async (AppDbContext db, int page = 1, int pageSize = 10, string? status = null, int? userId = null) =>
             {
+                if (!userId.HasValue) return Results.Forbid();
+                var userRole = await db.Users.Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager && userRole != RoleEnum.TeamMember)
+                {
+                    return Results.Forbid();
+                }
                 var query = db.Projects
                     .Where(p => !p.IsDeleted)
                     .AsQueryable();
@@ -59,7 +75,7 @@ namespace project_management_system.Endpoints
                 if (!string.IsNullOrEmpty(status) && Enum.TryParse<ProjectStatus>(status, ignoreCase: true, out var parsedStatus))
                     query = query.Where(p => p.Status == parsedStatus);
 
-                if (userId.HasValue)
+                if (userRole !!= RoleEnum.Admin)
                 {
                     var memberProjectIds = db.ProjectMembers
                         .Where(m => m.UserId == userId.Value && m.IsActive)
@@ -157,11 +173,13 @@ namespace project_management_system.Endpoints
                         UserName = m.User.FirstName + " " + m.User.LastName,
                         UserEmail = m.User.Email,
                         UserDepartment = m.User.Department,
-                        Role = m.Role.ToString(),
+                        Role = m.User.Role.ToString(),
+                        ProjectRole = m.Role.ToString(),
                         m.JoinedAt
                     })
                     .ToListAsync();
                 return Results.Ok(members);
+
             }).WithName("GetProjectMembers");
 
             group.MapGet("/{id}/comments", async (int id, AppDbContext db) =>
@@ -183,7 +201,7 @@ namespace project_management_system.Endpoints
                 return Results.Ok(comments);
             }).WithName("GetProjectComments");
 
-            group.MapPost("/{id}/comments", async (int id, CreateCommentRequest req, AppDbContext db) =>
+            group.MapPost("/{id}/comments",async (int id, CreateCommentRequest req, AppDbContext db) =>
             {
                 if (string.IsNullOrWhiteSpace(req.Content))
                     return Results.BadRequest(new { message = "Comment content is required." });
@@ -197,7 +215,14 @@ namespace project_management_system.Endpoints
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, id, req.UserId);
                 if (!authorized)
                     return Results.Json(new { message = "Access denied. Must be a project member or owner to comment." }, statusCode: 403);
+                bool isViewer = await db.ProjectMembers
+    .AnyAsync(m => m.ProjectId == id
+               && m.UserId == req.UserId
+               && m.IsActive
+               && m.Role == ProjectMemberRole.Viewer);
 
+                if (isViewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to comment." }, statusCode: 403);
                 var comment = new CommentModel
                 {
                     Content = req.Content,

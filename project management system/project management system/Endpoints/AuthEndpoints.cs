@@ -5,7 +5,7 @@ using project_management_system.Models;
 
 namespace project_management_system.Endpoints
 {
-    public record RegisterRequest(string FirstName, string LastName, string Email, string Password);
+    public record RegisterRequest(string FirstName, string LastName, string Email, string Password, RoleEnum Role);
     public record ChangePasswordRequest(int UserId, string CurrentPassword, string NewPassword);
 
     public class AuthEndpoints
@@ -26,7 +26,7 @@ namespace project_management_system.Endpoints
                     LastName = request.LastName,
                     Email = request.Email,
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-                    Role = "User",
+                    Role = request.Role,
                     CreatedAt = DateTime.UtcNow,
                     IsActive = true,
                     IsDeleted = false

@@ -1,0 +1,91 @@
+@{
+    ViewData["Title"] = "Admin Login";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f8f9fa; }
+        .admin-card { max-width: 380px; margin: 80px auto; }
+        .admin-badge { letter-spacing: .08em; font-size: .7rem; }
+    </style>
+</head>
+<body>
+<div class="admin-card">
+    <div class="text-center mb-4">
+        <span class="badge bg-danger admin-badge px-3 py-2 mb-3">ADMIN ACCESS</span>
+        <h4 class="fw-bold mb-0">Admin Panel</h4>
+        <p class="text-muted small mt-1">ProjectManager</p>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <div id="login-alert" class="alert d-none"></div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Email</label>
+                <input type="email" class="form-control" id="admin-email" autofocus />
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Password</label>
+                <input type="password" class="form-control" id="admin-password" />
+            </div>
+            <button class="btn btn-danger w-100 fw-semibold" onclick="adminLogin()">Login</button>
+        </div>
+    </div>
+    <div class="text-center mt-3">
+        <a href="/" class="text-muted small">← Back to App</a>
+    </div>
+</div>
+
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.getElementById('admin-password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') adminLogin();
+});
+
+async function adminLogin() {
+    const email = document.getElementById('admin-email').value.trim();
+    const password = document.getElementById('admin-password').value;
+    if (!email || !password) { showAlert('warning', 'Email and password required.'); return; }
+
+    const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+
+    if (!res.ok) { showAlert('danger', data.message || 'Login failed.'); return; }
+    if (data.role !== 'Admin') { showAlert('danger', 'Access denied. Admin role required.'); return; }
+
+    localStorage.setItem('currentUser', JSON.stringify({
+        id: data.userId,
+        role: data.role,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email
+    }));
+    window.location.href = '/admin/panel';
+}
+
+function showAlert(type, msg) {
+    const el = document.getElementById('login-alert');
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+// Already logged in as admin → redirect
+(function() {
+    const u = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (u && u.role === 'Admin') window.location.href = '/admin/panel';
+})();
+</script>
+</body>
+</html>

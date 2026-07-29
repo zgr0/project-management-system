@@ -1,5 +1,8 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using project_management_system.Data;
+using project_management_system.Models;
 
 namespace project_management_system.Endpoints
 {
@@ -10,18 +13,26 @@ namespace project_management_system.Endpoints
             var project = await db.Projects
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == projectId && !p.IsDeleted);
-            if (project == null) return false;
-            if (project.OwnerId == userId) return true;
+            var userRole = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId && !u.IsDeleted)
+                .Select(u => u.Role)
+                .FirstOrDefaultAsync();
+            if (userRole == Models.RoleEnum.Admin) return true;
+            if (userRole == Models.RoleEnum.ProjectManager && project != null && project.OwnerId == userId) return true;
+           
             return await db.ProjectMembers
                 .AnyAsync(m => m.ProjectId == projectId && m.UserId == userId && m.IsActive);
         }
 
         internal static async Task<bool> IsAdmin(AppDbContext db, int userId)
-        {
-            var user = await db.Users
+        { 
+
+            return await db.Users
                 .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
-            return user?.Role == "Admin";
+                .AnyAsync(u => u.Id == userId
+                            && !u.IsDeleted
+                            && u.Role == RoleEnum.Admin);
         }
 
         internal static async Task<bool> IsProjectOwnerOrAdmin(AppDbContext db, int projectId, int userId)
@@ -30,7 +41,14 @@ namespace project_management_system.Endpoints
             var project = await db.Projects
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == projectId && !p.IsDeleted);
-            return project?.OwnerId == userId;
+            var userRole = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId && !u.IsDeleted)
+                .Select(u => u.Role)
+                .FirstOrDefaultAsync();
+            if (userRole == Models.RoleEnum.ProjectManager && project != null && project.OwnerId == userId) return true;
+            return false;
         }
+        
     }
 }

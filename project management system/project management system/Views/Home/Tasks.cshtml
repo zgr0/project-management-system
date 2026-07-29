@@ -284,7 +284,7 @@ function changeTaskPage(delta) {
 }
 
 async function loadProjectsSelect() {
-    const res = await fetch('/api/projects?pageSize=100');
+    const res = await fetch(`/api/projects?pageSize=100&userId=${currentUser?.id ?? ''}`);
     if (!res.ok) return;
     const data = await res.json();
     const sel = document.getElementById('task-project-id');

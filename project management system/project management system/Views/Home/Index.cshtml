@@ -80,7 +80,7 @@ function timeAgo(dateStr) {
 
 async function loadDashboard() {
     const [projectsRes, tasksRes, statsRes, activityRes] = await Promise.all([
-        fetch('/api/projects?pageSize=5'),
+        fetch(`/api/projects?pageSize=5&userId=${currentUser?.id ?? ''}`),
         fetch('/api/tasks?pageSize=5'),
         fetch('/api/tasks/stats'),
         fetch('/api/activity?limit=10')

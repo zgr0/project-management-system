@@ -2,6 +2,12 @@
 
 namespace project_management_system.Models
 {
+    public enum RoleEnum
+    {
+        Admin,
+        ProjectManager,
+        TeamMember,
+    }
     public class UserModel
     {
         public int Id { get; set; }
@@ -12,7 +18,7 @@ namespace project_management_system.Models
         
         public required string PasswordHash{ get; set; }
         public required string Email { get; set; }
-        public required string Role { get; set; }
+        public required RoleEnum Role { get; set; }
 
         [StringLength(100, ErrorMessage = ("100 karakterden fazla olamaz"))]
         public string? Department { get; set; }

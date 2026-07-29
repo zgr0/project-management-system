@@ -4,7 +4,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="mb-0">Projects</h2>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createProjectModal">+ New Project</button>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createProjectModal" id="btn-new-project">+ New Project</button>
 </div>
 
 <!-- Filters -->
@@ -114,9 +114,7 @@
                             </select>
                             <select class="form-select form-select-sm flex-shrink-0" id="proj-member-role" style="width:120px">
                                 <option value="0">Member</option>
-                                <option value="1">Contributor</option>
-                                <option value="2">Viewer</option>
-                                <option value="3">ProjectManager</option>
+                                <option value="1">Viewer</option>
                             </select>
                             <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" onclick="addMemberToList()">Add</button>
                         </div>
@@ -138,6 +136,9 @@
 @section Scripts {
 <script>
 const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+if (currentUser?.role === 'TeamMember') {
+    document.getElementById('btn-new-project')?.remove();
+}
 const statusColors = {
     Planning: 'secondary', Active: 'success', OnHold: 'warning',
     Completed: 'primary', Cancelled: 'danger'
@@ -172,7 +173,7 @@ function addMemberToList() {
         return;
     }
     const role = parseInt(document.getElementById('proj-member-role').value);
-    const roleNames = ['Member', 'Contributor', 'Viewer', 'ProjectManager'];
+    const roleNames = ['Member',  'Viewer'];
     const userName = sel.options[sel.selectedIndex].text;
     _pendingMembers.push({ userId, role, userName, roleLabel: roleNames[role] });
     renderMemberList();
@@ -204,9 +205,9 @@ function renderMemberList() {
 async function loadProjects() {
     const status = document.getElementById('filter-status').value;
     const myProjects = document.getElementById('filter-my-projects').checked;
-    let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}`;
+    let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}&userId=${currentUser?.id ?? ''}`;
     if (status) url += `&status=${status}`;
-    if (myProjects && currentUser) url += `&userId=${currentUser.id}`;
+    if (myProjects && currentUser) url += `&ownedOnly=true`;
     const res = await fetch(url);
     if (!res.ok) return;
     const data = await res.json();

@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
+using project_management_system.Models;
 namespace project_management_system.Endpoints
 {
     public record AdminResetPasswordRequest(int RequesterId, string NewPassword);
@@ -32,6 +33,22 @@ namespace project_management_system.Endpoints
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"Password reset for {user.FirstName} {user.LastName}." });
             }).WithName("AdminResetPassword");
-        }
+            app.MapPatch("/api/users/{id}/role", async (int id, int requesterId, RoleEnum newRole, AppDbContext db) =>
+            {
+                bool isAdmin = await AuthHelper.IsAdmin(db, requesterId);
+                if (!isAdmin)
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+                if (user == null)
+                    return Results.NotFound(new { message = "User not found." });
+                user.Role = newRole;
+                user.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = $"User {user.FirstName} {user.LastName} role updated to {newRole}." });
+            }).WithName("UpdateUserRole");
+        
+        
+                
+}
     }
 }

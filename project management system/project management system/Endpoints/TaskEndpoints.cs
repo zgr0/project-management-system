@@ -4,6 +4,7 @@ using project_management_system.Models;
 using ModelTaskStatus = project_management_system.Models.TaskStatus;
 using ModelTaskPriority = project_management_system.Models.TaskPriority;
 using System.Text.Json;
+using System.Security.Claims;
 
 namespace project_management_system.Endpoints
 {
@@ -16,7 +17,8 @@ namespace project_management_system.Endpoints
         ModelTaskStatus Status,
         ModelTaskPriority Priority,
         DateTime? DueDate,
-        decimal? EstimatedHours
+        decimal? EstimatedHours,
+        int RequesterId
     );
 
     public record CreateCommentRequest(string Content, int UserId);
@@ -32,6 +34,11 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/", async (CreateTaskRequest request, AppDbContext db) =>
             {
+                var userRole = await db.Users.Where(u => u.Id == request.CreatedByUserId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager && userRole != RoleEnum.TeamMember)
+                {
+                    return Results.Forbid();
+                }
                 if (string.IsNullOrWhiteSpace(request.Title))
                     return Results.BadRequest(new { message = "Görev başlığı zorunludur." });
 
@@ -173,8 +180,9 @@ namespace project_management_system.Endpoints
                 });
             }).WithName("GetTaskById");
 
-            group.MapPut("/{id}", async (int id, UpdateTaskRequest req, AppDbContext db) =>
+            group.MapPut("/{id}", async (int id, UpdateTaskRequest req,  AppDbContext db) =>
             {
+               
                 if (string.IsNullOrWhiteSpace(req.Title))
                     return Results.BadRequest(new { message = "Title is required." });
 
@@ -184,7 +192,14 @@ namespace project_management_system.Endpoints
 
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, req.RequesterId)
                                   || await AuthHelper.IsAdmin(db, req.RequesterId);
+                bool isViewer = await db.ProjectMembers
+                    .AnyAsync(m => m.ProjectId == task.ProjectId
+                               && m.UserId == req.RequesterId
+                               && m.IsActive
+                               && m.Role == ProjectMemberRole.Viewer);
 
+                if (isViewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to update task status." }, statusCode: 403);
                 if (!authorized)
                     return Results.Json(new { message = "Access denied. Must be a project member, owner, or Admin to edit tasks." }, statusCode: 403);
 
@@ -214,6 +229,7 @@ namespace project_management_system.Endpoints
 
             group.MapGet("/{id}/comments", async (int id, AppDbContext db) =>
             {
+               
                 var comments = await db.Comments
                     .Include(c => c.User)
                     .Where(c => c.TaskId == id && !c.IsDeleted)
@@ -233,19 +249,27 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/{id}/comments", async (int id, CreateCommentRequest req, AppDbContext db) =>
             {
+                
                 if (string.IsNullOrWhiteSpace(req.Content))
                     return Results.BadRequest(new { message = "Comment content is required." });
 
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null) return Results.NotFound(new { message = "Task not found." });
+                bool isViewer = await db.ProjectMembers
+    .AnyAsync(m => m.ProjectId == task.ProjectId
+               && m.UserId == req.UserId
+               && m.IsActive
+               && m.Role == ProjectMemberRole.Viewer);
 
+                if (isViewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to comment." }, statusCode: 403);   
                 var userExists = await db.Users.AnyAsync(u => u.Id == req.UserId && !u.IsDeleted);
                 if (!userExists) return Results.BadRequest(new { message = "Invalid user." });
-
+                
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, req.UserId);
                 if (!authorized)
                     return Results.Json(new { message = "Access denied. Must be a project member or owner to comment." }, statusCode: 403);
-
+                 
                 var comment = new CommentModel
                 {
                     Content = req.Content,
@@ -260,8 +284,9 @@ namespace project_management_system.Endpoints
                     new { comment.Id, comment.Content, comment.CreatedAt });
             }).WithName("CreateTaskComment");
 
-            group.MapGet("/{id}/timelogs", async (int id, AppDbContext db) =>
+            group.MapGet("/{id}/timelogs", async (int id,  AppDbContext db) =>
             {
+                
                 var logs = await db.TaskTimeLogs
                     .Include(l => l.User)
                     .Where(l => l.TaskId == id)
@@ -282,12 +307,20 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/{id}/timelogs", async (int id, CreateTimeLogRequest req, AppDbContext db) =>
             {
+                
                 if (req.Hours <= 0)
                     return Results.BadRequest(new { message = "Hours must be positive." });
 
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null) return Results.NotFound(new { message = "Task not found." });
+                bool isViewer = await db.ProjectMembers
+    .AnyAsync(m => m.ProjectId == task.ProjectId
+               && m.UserId == req.UserId
+               && m.IsActive
+               && m.Role == ProjectMemberRole.Viewer);
 
+                if (isViewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to time log." }, statusCode: 403);
                 var userExists = await db.Users.AnyAsync(u => u.Id == req.UserId && !u.IsDeleted);
                 if (!userExists) return Results.BadRequest(new { message = "Invalid user." });
 
@@ -310,12 +343,25 @@ namespace project_management_system.Endpoints
                     new { log.Id, log.Hours, log.WorkDate, log.CreatedAt });
             }).WithName("CreateTaskTimeLog");
 
-            group.MapPatch("/{id}/status", async (int id, UpdateTaskStatusRequest request, AppDbContext db) =>
+            group.MapPatch("/{id}/status", async (int id,int requesterId, UpdateTaskStatusRequest request,  AppDbContext db) =>
             {
-                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+               
+                var role = await db.Users.Where(u => u.Id == requesterId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (role != RoleEnum.Admin && role != RoleEnum.ProjectManager && role != RoleEnum.TeamMember)
+                {
+                    return Results.Forbid();
+                }
+                    var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null)
                     return Results.NotFound(new { message = "Görev bulunamadı." });
+                bool isViewer = await db.ProjectMembers
+   .AnyAsync(m => m.ProjectId == task.ProjectId
+              && m.UserId == requesterId
+              && m.IsActive
+              && m.Role == ProjectMemberRole.Viewer);
 
+                if (isViewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to update task status." }, statusCode: 403);
                 task.Status = request.Status;
                 task.UpdatedAt = DateTime.UtcNow;
                 if (request.Status == ModelTaskStatus.Done)
