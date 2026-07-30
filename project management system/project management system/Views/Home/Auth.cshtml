@@ -97,11 +97,11 @@ document.getElementById('login-form').addEventListener('submit', async e => {
     const data = await res.json();
     if (res.ok) {
         localStorage.setItem('currentUser', JSON.stringify({
-            id: data.userId,
-            role: data.role,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            email: data.email
+            id: data.user.userId,
+            role: data.user.role,
+            firstName: data.user.firstName,
+            lastName: data.user.lastName,
+            email: data.user.email
         }));
         window.location.href = '/';
     } else {

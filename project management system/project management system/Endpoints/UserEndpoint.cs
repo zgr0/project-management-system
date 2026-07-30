@@ -1,10 +1,11 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
+using project_management_system.DTOs.Requests.Auth;
+using project_management_system.DTOs.Responses.User;
+
 namespace project_management_system.Endpoints
 {
-    public record AdminResetPasswordRequest(int RequesterId, string NewPassword);
-
     public class UserEndpoint
     {
         public static void MapUserEndpoints(WebApplication app)
@@ -13,7 +14,7 @@ namespace project_management_system.Endpoints
             {
                 var users = await db.Users
                     .Where(u => !u.IsDeleted)
-                    .Select(u => new { u.Id, u.FirstName, u.LastName, u.Email, u.Role, u.Department })
+                    .Select(u => new UserResponse(u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department))
                     .ToListAsync();
                 return Results.Ok(users);
             }).WithName("GetAllUsers");

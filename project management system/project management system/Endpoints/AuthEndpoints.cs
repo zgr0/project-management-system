@@ -2,12 +2,12 @@ using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
+using project_management_system.DTOs.Responses.Auth;
+using RegisterRequest = project_management_system.DTOs.Requests.Auth.RegisterRequest;
+using ChangePasswordRequest = project_management_system.DTOs.Requests.Auth.ChangePasswordRequest;
 
 namespace project_management_system.Endpoints
 {
-    public record RegisterRequest(string FirstName, string LastName, string Email, string Password, RoleEnum Role);
-    public record ChangePasswordRequest(int UserId, string CurrentPassword, string NewPassword);
-
     public class AuthEndpoints
     {
         public static void MapAuthEndpoints(WebApplication app)
@@ -43,7 +43,7 @@ namespace project_management_system.Endpoints
                 {
                     return Results.BadRequest(new { message = "Yanlış parola veya eposta" });
                 }
-                return Results.Ok(new { message = "Giriş Başarılı", userId = user.Id, firstName = user.FirstName, lastName = user.LastName, email = user.Email, role = user.Role });
+                return Results.Ok(new { message = "Giriş Başarılı", user = new LoginResponse(user.Id, user.FirstName, user.LastName, user.Email, user.Role.ToString()) });
             }).WithName("LoginUser");
             group.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db) =>
             {

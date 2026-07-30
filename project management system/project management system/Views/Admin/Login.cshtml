@@ -63,14 +63,14 @@ async function adminLogin() {
     const data = await res.json();
 
     if (!res.ok) { showAlert('danger', data.message || 'Login failed.'); return; }
-    if (data.role !== 'Admin') { showAlert('danger', 'Access denied. Admin role required.'); return; }
+    if (data.user.role !== 'Admin') { showAlert('danger', 'Access denied. Admin role required.'); return; }
 
     localStorage.setItem('currentUser', JSON.stringify({
-        id: data.userId,
-        role: data.role,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email
+        id: data.user.userId,
+        role: data.user.role,
+        firstName: data.user.firstName,
+        lastName: data.user.lastName,
+        email: data.user.email
     }));
     window.location.href = '/admin/panel';
 }

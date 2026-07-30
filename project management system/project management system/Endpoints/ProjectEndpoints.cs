@@ -1,24 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
-using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using project_management_system.DTOs.Requests.Project;
+using project_management_system.DTOs.Requests.Task;
+using project_management_system.DTOs.Responses.Project;
+using project_management_system.DTOs.Responses.Comment;
+
 namespace project_management_system.Endpoints
 {
-    public record CreateProjectRequest(
-        string Name,
-        string? Description,
-        DateTime StartDate,
-        DateTime? EndDate,
-        ProjectStatus Status,
-        int OwnerId,
-        int RequesterId
-    );
-
-    public record AddProjectMemberRequest(int UserId,  ProjectMemberRole Role, int RequesterId);
-    public record UpdateProjectRequest(int RequesterId, string Name, string? Description, DateTime StartDate, DateTime? EndDate, ProjectStatus Status);
-
     public class ProjectEndpoints
     {
         public static void MapProjectEndpoints(WebApplication app)
@@ -89,18 +80,7 @@ namespace project_management_system.Endpoints
                     .OrderByDescending(p => p.CreatedAt)
                     .Skip((page - 1) * pageSize)
                     .Take(pageSize)
-                    .Select(p => new
-                    {
-                        p.Id,
-                        p.Name,
-                        p.Description,
-                        p.StartDate,
-                        p.EndDate,
-                        Status = p.Status.ToString(),
-                        p.OwnerId,
-                        p.IsArchived,
-                        p.CreatedAt
-                    })
+                    .Select(p => new ProjectResponse(p.Id, p.Name, p.Description, p.StartDate, p.EndDate, p.Status.ToString(), p.OwnerId, p.IsArchived, p.CreatedAt))
                     .ToListAsync();
 
                 return Results.Ok(new { items, totalCount = total, page, pageSize });
@@ -119,22 +99,21 @@ namespace project_management_system.Endpoints
                 if (!canView)
                     return Results.Json(new { message = "Access denied. You must be a project member or owner to view this project." }, statusCode: 403);
 
-                return Results.Ok(new
-                {
+                return Results.Ok(new ProjectDetailResponse(
                     project.Id,
                     project.Name,
                     project.Description,
                     project.StartDate,
                     project.EndDate,
-                    Status = project.Status.ToString(),
+                    project.Status.ToString(),
                     project.OwnerId,
-                    OwnerName = project.Owner.FirstName + " " + project.Owner.LastName,
-                    OwnerEmail = project.Owner.Email,
+                    project.Owner.FirstName + " " + project.Owner.LastName,
+                    project.Owner.Email,
                     project.IsArchived,
                     project.ArchivedAt,
                     project.CreatedAt,
                     project.UpdatedAt
-                });
+                ));
             }).WithName("GetProjectById");
 
             group.MapPut("/{id}", async (int id, UpdateProjectRequest req, AppDbContext db) =>
@@ -166,17 +145,16 @@ namespace project_management_system.Endpoints
                 var members = await db.ProjectMembers
                     .Include(m => m.User)
                     .Where(m => m.ProjectId == id && m.IsActive)
-                    .Select(m => new
-                    {
+                    .Select(m => new ProjectMemberResponse(
                         m.Id,
                         m.UserId,
-                        UserName = m.User.FirstName + " " + m.User.LastName,
-                        UserEmail = m.User.Email,
-                        UserDepartment = m.User.Department,
-                        Role = m.User.Role.ToString(),
-                        ProjectRole = m.Role.ToString(),
+                        m.User.FirstName + " " + m.User.LastName,
+                        m.User.Email,
+                        m.User.Department,
+                        m.User.Role.ToString(),
+                        m.Role.ToString(),
                         m.JoinedAt
-                    })
+                    ))
                     .ToListAsync();
                 return Results.Ok(members);
 
@@ -188,15 +166,7 @@ namespace project_management_system.Endpoints
                     .Include(c => c.User)
                     .Where(c => c.ProjectId == id && !c.IsDeleted)
                     .OrderBy(c => c.CreatedAt)
-                    .Select(c => new
-                    {
-                        c.Id,
-                        c.Content,
-                        c.UserId,
-                        UserName = c.User.FirstName + " " + c.User.LastName,
-                        UserEmail = c.User.Email,
-                        c.CreatedAt
-                    })
+                    .Select(c => new CommentResponse(c.Id, c.Content, c.UserId, c.User.FirstName + " " + c.User.LastName, c.User.Email, c.CreatedAt))
                     .ToListAsync();
                 return Results.Ok(comments);
             }).WithName("GetProjectComments");

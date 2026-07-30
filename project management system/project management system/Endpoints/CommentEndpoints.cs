@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
+using project_management_system.DTOs.Requests.Comment;
 
 namespace project_management_system.Endpoints
 {
-    public record UpdateCommentRequest(string Content, int RequesterId);
-
     public class CommentEndpoints
     {
         public static void MapCommentEndpoints(WebApplication app)

@@ -5,26 +5,13 @@ using ModelTaskStatus = project_management_system.Models.TaskStatus;
 using ModelTaskPriority = project_management_system.Models.TaskPriority;
 using System.Text.Json;
 using System.Security.Claims;
+using project_management_system.DTOs.Requests.Task;
+using project_management_system.DTOs.Responses.Task;
+using project_management_system.DTOs.Responses.Comment;
+using project_management_system.DTOs.Responses.TimeLog;
 
 namespace project_management_system.Endpoints
 {
-    public record CreateTaskRequest(
-        string Title,
-        string? Description,
-        int ProjectId,
-        int? AssignedToUserId,
-        int CreatedByUserId,
-        ModelTaskStatus Status,
-        ModelTaskPriority Priority,
-        DateTime? DueDate,
-        decimal? EstimatedHours,
-        int RequesterId
-    );
-
-    public record CreateCommentRequest(string Content, int UserId);
-    public record CreateTimeLogRequest(int UserId, decimal Hours, string? Description, DateTime WorkDate);
-    public record UpdateTaskRequest(int RequesterId, string Title, string? Description, ModelTaskPriority Priority, ModelTaskStatus Status, DateTime? DueDate, decimal? EstimatedHours, int? AssignedToUserId);
-
     public class TaskEndpoints
     {
         public static void MapTaskEndpoints(WebApplication app)
@@ -110,20 +97,7 @@ namespace project_management_system.Endpoints
                     .OrderByDescending(t => t.CreatedAt)
                     .Skip((page - 1) * pageSize)
                     .Take(pageSize)
-                    .Select(t => new
-                    {
-                        t.Id,
-                        t.Title,
-                        t.Description,
-                        t.ProjectId,
-                        t.AssignedToUserId,
-                        t.CreatedByUserId,
-                        Status = t.Status.ToString(),
-                        Priority = t.Priority.ToString(),
-                        t.DueDate,
-                        t.EstimatedHours,
-                        t.CreatedAt
-                    })
+                    .Select(t => new TaskResponse(t.Id, t.Title, t.Description, t.ProjectId, t.AssignedToUserId, t.CreatedByUserId, t.Status.ToString(), t.Priority.ToString(), t.DueDate, t.EstimatedHours, t.CreatedAt))
                     .ToListAsync();
 
                 return Results.Ok(new { items, totalCount = total, page, pageSize });
@@ -156,28 +130,26 @@ namespace project_management_system.Endpoints
                     .Where(t => t.Id == id && !t.IsDeleted)
                     .FirstOrDefaultAsync();
                 if (task == null) return Results.NotFound(new { message = "Task not found." });
-                return Results.Ok(new
-                {
+                return Results.Ok(new TaskDetailResponse(
                     task.Id,
                     task.Title,
                     task.Description,
                     task.ProjectId,
-                    ProjectName = task.Project.Name,
+                    task.Project.Name,
                     task.AssignedToUserId,
-                    AssignedToUserName = task.AssignedToUser != null
-                        ? task.AssignedToUser.FirstName + " " + task.AssignedToUser.LastName : null,
-                    AssignedToUserEmail = task.AssignedToUser?.Email,
+                    task.AssignedToUser != null ? task.AssignedToUser.FirstName + " " + task.AssignedToUser.LastName : null,
+                    task.AssignedToUser?.Email,
                     task.CreatedByUserId,
-                    CreatedByUserName = task.CreatedByUser.FirstName + " " + task.CreatedByUser.LastName,
-                    CreatedByUserEmail = task.CreatedByUser.Email,
-                    Status = task.Status.ToString(),
-                    Priority = task.Priority.ToString(),
+                    task.CreatedByUser.FirstName + " " + task.CreatedByUser.LastName,
+                    task.CreatedByUser.Email,
+                    task.Status.ToString(),
+                    task.Priority.ToString(),
                     task.DueDate,
                     task.EstimatedHours,
                     task.CreatedAt,
                     task.UpdatedAt,
                     task.CompletedAt
-                });
+                ));
             }).WithName("GetTaskById");
 
             group.MapPut("/{id}", async (int id, UpdateTaskRequest req,  AppDbContext db) =>
@@ -234,15 +206,7 @@ namespace project_management_system.Endpoints
                     .Include(c => c.User)
                     .Where(c => c.TaskId == id && !c.IsDeleted)
                     .OrderBy(c => c.CreatedAt)
-                    .Select(c => new
-                    {
-                        c.Id,
-                        c.Content,
-                        c.UserId,
-                        UserName = c.User.FirstName + " " + c.User.LastName,
-                        UserEmail = c.User.Email,
-                        c.CreatedAt
-                    })
+                    .Select(c => new CommentResponse(c.Id, c.Content, c.UserId, c.User.FirstName + " " + c.User.LastName, c.User.Email, c.CreatedAt))
                     .ToListAsync();
                 return Results.Ok(comments);
             }).WithName("GetTaskComments");
@@ -291,16 +255,7 @@ namespace project_management_system.Endpoints
                     .Include(l => l.User)
                     .Where(l => l.TaskId == id)
                     .OrderByDescending(l => l.WorkDate)
-                    .Select(l => new
-                    {
-                        l.Id,
-                        l.Hours,
-                        l.Description,
-                        l.WorkDate,
-                        l.UserId,
-                        UserName = l.User.FirstName + " " + l.User.LastName,
-                        l.CreatedAt
-                    })
+                    .Select(l => new TimeLogResponse(l.Id, l.Hours, l.Description, l.WorkDate, l.UserId, l.User.FirstName + " " + l.User.LastName, l.CreatedAt))
                     .ToListAsync();
                 return Results.Ok(logs);
             }).WithName("GetTaskTimeLogs");
@@ -391,5 +346,3 @@ namespace project_management_system.Endpoints
         }
     }
 }
-
-public record UpdateTaskStatusRequest(ModelTaskStatus Status);
