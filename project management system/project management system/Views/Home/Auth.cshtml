@@ -101,9 +101,10 @@ document.getElementById('login-form').addEventListener('submit', async e => {
             role: data.user.role,
             firstName: data.user.firstName,
             lastName: data.user.lastName,
-            email: data.user.email
+            email: data.user.email,
+            token: data.user.token
         }));
-        window.location.href = '/';
+        window.location.href = data.user.role === 'Admin' ? '/Admin/Panel' : '/';
     } else {
         showAlert('login-alert', 'danger', data.message);
     }

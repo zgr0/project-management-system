@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
 using project_management_system.DTOs.Responses.Auth;
+using project_management_system.Services;
 using RegisterRequest = project_management_system.DTOs.Requests.Auth.RegisterRequest;
 using ChangePasswordRequest = project_management_system.DTOs.Requests.Auth.ChangePasswordRequest;
+using System.Security.Claims;
 
 namespace project_management_system.Endpoints
 {
@@ -17,9 +19,8 @@ namespace project_management_system.Endpoints
             group.MapPost("/register", async (RegisterRequest request, AppDbContext db) =>
             {
                 if (await db.Users.AnyAsync(u => u.Email == request.Email))
-                {
                     return Results.BadRequest(new { message = "Email already exists." });
-                }
+
                 var user = new UserModel
                 {
                     FirstName = request.FirstName,
@@ -36,18 +37,24 @@ namespace project_management_system.Endpoints
                 return Results.Ok(new { message = "Kayıt Başarılı" });
             }).WithName("RegisterUser");
 
-            group.MapPost("/login", async (LoginRequest request, AppDbContext db) =>
+            group.MapPost("/login", async (LoginRequest request, AppDbContext db, JwtService jwt) =>
             {
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
                 if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
-                {
                     return Results.BadRequest(new { message = "Yanlış parola veya eposta" });
-                }
-                return Results.Ok(new { message = "Giriş Başarılı", user = new LoginResponse(user.Id, user.FirstName, user.LastName, user.Email, user.Role.ToString()) });
+
+                var token = jwt.GenerateToken(user);
+                return Results.Ok(new
+                {
+                    message = "Giriş Başarılı",
+                    user = new LoginResponse(user.Id, user.FirstName, user.LastName, user.Email, user.Role.ToString(), token)
+                });
             }).WithName("LoginUser");
-            group.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db) =>
+
+            group.MapPost("/change-password", async (ChangePasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == req.UserId && !u.IsDeleted);
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == callerId && !u.IsDeleted);
                 if (user == null)
                     return Results.NotFound(new { message = "User not found." });
                 if (!BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
@@ -58,7 +65,7 @@ namespace project_management_system.Endpoints
                 user.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = "Password changed successfully." });
-            }).WithName("ChangePassword");
+            }).RequireAuthorization().WithName("ChangePassword");
         }
     }
 }

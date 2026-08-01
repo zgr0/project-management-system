@@ -142,6 +142,7 @@
 </div>
 
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/site.js"></script>
 <script>
 const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
 let allUsers = [];
@@ -161,7 +162,7 @@ const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">$
 })();
 
 async function loadUsers() {
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     if (!res.ok) { showUsersAlert('danger', 'Failed to load users.'); return; }
     allUsers = await res.json();
     updateStats();
@@ -217,7 +218,7 @@ function openRoleModal(userId, name, currentRole) {
 
 async function saveRole() {
     const newRole = document.getElementById('role-select').value;
-    const res = await fetch(`/api/users/${selectedUserId}/role?requesterId=${currentUser.id}&newRole=${newRole}`, {
+    const res = await authFetch(`/api/users/${selectedUserId}/role?newRole=${newRole}`, {
         method: 'PATCH'
     });
     const data = await res.json();
@@ -248,10 +249,10 @@ async function savePassword() {
         el.textContent = 'Password required.';
         return;
     }
-    const res = await fetch(`/api/users/${selectedUserId}/reset-password`, {
+    const res = await authFetch(`/api/users/${selectedUserId}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requesterId: currentUser.id, newPassword })
+        body: JSON.stringify({ newPassword })
     });
     const data = await res.json();
     if (res.ok) {

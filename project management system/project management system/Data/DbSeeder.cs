@@ -15,10 +15,17 @@ namespace project_management_system.Data
             var users = new List<UserModel>
             {
                 new() {
+                    FirstName = "Admin", LastName = "User",
+                    Email = "admin@demo.com",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
+                    Role = RoleEnum.Admin, Department = "Yönetim",
+                    CreatedAt = now.AddDays(-150), IsActive = true
+                },
+                new() {
                     FirstName = "Ahmet", LastName = "Yılmaz",
                     Email = "ahmet@demo.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = RoleEnum.Admin, Department = "Yönetim",
+                    Role = RoleEnum.ProjectManager, Department = "Yönetim",
                     CreatedAt = now.AddDays(-120), IsActive = true
                 },
                 new() {
@@ -54,11 +61,12 @@ namespace project_management_system.Data
             db.Users.AddRange(users);
             await db.SaveChangesAsync();
 
-            var ahmet = users[0];
-            var zeynep = users[1];
-            var burak = users[2];
-            var selin = users[3];
-            var murat = users[4];
+            var admin = users[0];
+            var ahmet = users[1];
+            var zeynep = users[2];
+            var burak = users[3];
+            var selin = users[4];
+            var murat = users[5];
 
             // --- Projects ---
             var projects = new List<ProjectModel>

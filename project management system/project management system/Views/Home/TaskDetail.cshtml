@@ -230,7 +230,7 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
 function initials(name) { return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2); }
 
 async function loadTask() {
-    const res = await fetch(`/api/tasks/${taskId}`);
+    const res = await authFetch(`/api/tasks/${taskId}`);
     if (!res.ok) {
         document.getElementById('task-loading').classList.add('d-none');
         document.getElementById('task-error').classList.remove('d-none');
@@ -297,8 +297,7 @@ document.getElementById('editTaskModal').addEventListener('show.bs.modal', async
     document.getElementById('edit-task-priority').value = priorityMap[t.priority] ?? 0;
     document.getElementById('edit-task-alert').className = 'alert d-none';
 
-    // Load users for assignee dropdown
-    const usersRes = await fetch('/api/users');
+    const usersRes = await authFetch('/api/users');
     if (usersRes.ok) {
         const users = await usersRes.json();
         const sel = document.getElementById('edit-task-assigned');
@@ -316,7 +315,6 @@ async function saveTask() {
     const hours = document.getElementById('edit-task-hours').value;
     const assignedTo = document.getElementById('edit-task-assigned').value;
     const body = {
-        requesterId: currentUser.id,
         title,
         description: document.getElementById('edit-task-desc').value || null,
         priority: parseInt(document.getElementById('edit-task-priority').value),
@@ -325,7 +323,7 @@ async function saveTask() {
         estimatedHours: hours ? parseFloat(hours) : null,
         assignedToUserId: assignedTo ? parseInt(assignedTo) : null
     };
-    const res = await fetch(`/api/tasks/${taskId}`, {
+    const res = await authFetch(`/api/tasks/${taskId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -350,7 +348,7 @@ async function deleteThisTask() {
     if (!currentUser) return;
     const title = document.getElementById('detail-title').textContent;
     if (!confirm(`Delete task "${title}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/tasks/${taskId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
         window.location.href = '/Home/Tasks';
@@ -364,7 +362,7 @@ async function updateTaskStatus() {
     const newStatus = sel.value;
     const statusValues = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
     sel.disabled = true;
-    const res = await fetch(`/api/tasks/${taskId}/status`, {
+    const res = await authFetch(`/api/tasks/${taskId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: statusValues[newStatus] })
@@ -382,7 +380,7 @@ async function updateTaskStatus() {
 /* ---------- Time Logs ---------- */
 
 async function loadTimeLogs() {
-    const res = await fetch(`/api/tasks/${taskId}/timelogs`);
+    const res = await authFetch(`/api/tasks/${taskId}/timelogs`);
     if (!res.ok) return;
     const logs = await res.json();
     document.getElementById('timelog-count').textContent = logs.length;
@@ -414,11 +412,10 @@ async function logTime() {
     const hours = parseFloat(document.getElementById('tl-hours').value);
     const workDate = document.getElementById('tl-date').value;
     if (!hours || hours <= 0 || !workDate) { showTimeAlert('warning', 'Hours and work date are required.'); return; }
-    const res = await fetch(`/api/tasks/${taskId}/timelogs`, {
+    const res = await authFetch(`/api/tasks/${taskId}/timelogs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            userId: currentUser.id,
             hours,
             description: document.getElementById('tl-desc').value || null,
             workDate: new Date(workDate).toISOString()
@@ -444,7 +441,7 @@ function showTimeAlert(type, msg) {
 /* ---------- Comments ---------- */
 
 async function loadComments() {
-    const res = await fetch(`/api/tasks/${taskId}/comments`);
+    const res = await authFetch(`/api/tasks/${taskId}/comments`);
     if (!res.ok) return;
     const comments = await res.json();
     const list = document.getElementById('comments-list');
@@ -475,7 +472,7 @@ async function loadComments() {
 
 async function deleteComment(commentId) {
     if (!currentUser) return;
-    const res = await fetch(`/api/comments/${commentId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/comments/${commentId}`, { method: 'DELETE' });
     if (res.ok) {
         loadComments();
     } else {
@@ -488,10 +485,10 @@ async function postComment() {
     const content = document.getElementById('comment-input').value.trim();
     if (!content) return;
     if (!currentUser) { showCommentAlert('danger', 'You must be logged in to comment.'); return; }
-    const res = await fetch(`/api/tasks/${taskId}/comments`, {
+    const res = await authFetch(`/api/tasks/${taskId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, userId: currentUser.id })
+        body: JSON.stringify({ content })
     });
     if (res.ok || res.status === 201) {
         document.getElementById('comment-input').value = '';
@@ -509,10 +506,8 @@ function showCommentAlert(type, msg) {
     setTimeout(() => el.className = 'alert d-none', 4000);
 }
 
-// Set today as default work date
 document.getElementById('tl-date').value = new Date().toISOString().split('T')[0];
 
-// User labels
 const tlLabel = document.getElementById('tl-user-label');
 const cmLabel = document.getElementById('comment-user-label');
 if (currentUser) {

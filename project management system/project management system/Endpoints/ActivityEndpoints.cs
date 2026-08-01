@@ -56,7 +56,7 @@ namespace project_management_system.Endpoints
                     .ToList();
 
                 return Results.Ok(feed);
-            }).WithTags("Activity").WithName("GetActivity");
+            }).RequireAuthorization().WithTags("Activity").WithName("GetActivity");
         }
     }
 }

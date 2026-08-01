@@ -8,7 +8,6 @@ namespace project_management_system.DTOs.Requests.Project
         DateTime StartDate,
         DateTime? EndDate,
         ProjectStatus Status,
-        int OwnerId,
-        int RequesterId
+        int OwnerId
     );
 }

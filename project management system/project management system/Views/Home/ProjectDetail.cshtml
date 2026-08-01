@@ -357,8 +357,8 @@ const roleColors = { Viewer: 'secondary', TeamMember: 'info', ProjectManager: 'l
 
 function canManageMembers() {
     if (!currentUser) return false;
-    if (currentUser.role === 'Admin'|| currentUser.role === 'ProjectManager') return true;
-            return projectOwnerId != null && currentUser.id === projectOwnerId && (currentUser.role === 'ProjectManager' || currentUser.role === 'Admin');
+    if (currentUser.role === 'Admin' || currentUser.role === 'ProjectManager') return true;
+    return projectOwnerId != null && currentUser.id === projectOwnerId && (currentUser.role === 'ProjectManager' || currentUser.role === 'Admin');
 }
 
 function fmtDate(d) { return d ? new Date(d).toLocaleDateString() : '—'; }
@@ -373,7 +373,7 @@ async function loadProject() {
         document.getElementById('project-error').classList.remove('d-none');
         return;
     }
-    const res = await fetch(`/api/projects/${projectId}?requesterId=${currentUser.id}`);
+    const res = await authFetch(`/api/projects/${projectId}`);
     if (res.status === 403) {
         document.getElementById('project-loading').classList.add('d-none');
         document.getElementById('project-error').textContent = 'Access denied. You are not a member of this project.';
@@ -415,12 +415,10 @@ async function loadProject() {
     document.getElementById('detail-owner-email').textContent = p.ownerEmail;
     document.getElementById('owner-avatar').textContent = initials(p.ownerName);
 
-    
     if (canManageMembers()) {
         document.getElementById('btn-add-member').classList.remove('d-none');
-
-                document.getElementById('btn-delete-project').classList.remove('d-none');
-                document.getElementById('btn-edit-project').classList.remove('d-none');
+        document.getElementById('btn-delete-project').classList.remove('d-none');
+        document.getElementById('btn-edit-project').classList.remove('d-none');
     }
     loadMembers();
 }
@@ -446,14 +444,13 @@ async function saveProject() {
     if (!startDate) { showEditAlert('warning', 'Start date is required.'); return; }
     const endDate = document.getElementById('edit-proj-end').value;
     const body = {
-        requesterId: currentUser.id,
         name,
         description: document.getElementById('edit-proj-desc').value || null,
         startDate: new Date(startDate).toISOString(),
         endDate: endDate ? new Date(endDate).toISOString() : null,
         status: parseInt(document.getElementById('edit-proj-status').value)
     };
-    const res = await fetch(`/api/projects/${projectId}`, {
+    const res = await authFetch(`/api/projects/${projectId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -478,7 +475,7 @@ async function deleteThisProject() {
     if (!currentUser) return;
     const name = document.getElementById('detail-name').textContent;
     if (!confirm(`Delete project "${name}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/projects/${projectId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/projects/${projectId}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
         window.location.href = '/Home/Projects';
@@ -488,7 +485,7 @@ async function deleteThisProject() {
 }
 
 async function loadMembers() {
-    const res = await fetch(`/api/projects/${projectId}/members`);
+    const res = await authFetch(`/api/projects/${projectId}/members`);
     if (!res.ok) return;
     const members = await res.json();
     document.getElementById('member-count').textContent = members.length;
@@ -526,9 +523,7 @@ async function loadMembers() {
 
 async function removeMember(memberId) {
     if (!currentUser) return;
-    const res = await fetch(`/api/projects/${projectId}/members/${memberId}?requesterId=${currentUser.id}`, {
-        method: 'DELETE'
-    });
+    const res = await authFetch(`/api/projects/${projectId}/members/${memberId}`, { method: 'DELETE' });
     if (res.ok) {
         loadMembers();
     } else {
@@ -544,14 +539,12 @@ function showMemberAlert(type, msg) {
     setTimeout(() => el.className = 'alert d-none', 4000);
 }
 
-/* ---------- Add Member ---------- */
-
 async function openAddMemberModal() {
     document.getElementById('add-member-alert').className = 'alert d-none';
     document.getElementById('member-role-select').value = '0';
     const sel = document.getElementById('member-user-select');
     sel.innerHTML = '<option value="">Loading...</option>';
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     const users = res.ok ? await res.json() : [];
     sel.innerHTML = '<option value="">Select user...</option>' +
         users.map(u => `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`).join('');
@@ -560,15 +553,12 @@ async function openAddMemberModal() {
 
 async function addMember() {
     const userId = parseInt(document.getElementById('member-user-select').value);
-     const rolevalue = parseInt(document.getElementById('member-role-select').value) ===1;
     if (!userId) { showAddMemberAlert('warning', 'Select a user.'); return; }
     const body = {
         userId,
-        role: parseInt(document.getElementById('member-role-select').value),
-        requesterId: currentUser.id,
-        isViewer: rolevalue
+        role: parseInt(document.getElementById('member-role-select').value)
     };
-    const res = await fetch(`/api/projects/${projectId}/members`, {
+    const res = await authFetch(`/api/projects/${projectId}/members`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -591,7 +581,7 @@ function showAddMemberAlert(type, msg) {
 /* ---------- Comments ---------- */
 
 async function loadComments() {
-    const res = await fetch(`/api/projects/${projectId}/comments`);
+    const res = await authFetch(`/api/projects/${projectId}/comments`);
     if (!res.ok) return;
     const comments = await res.json();
     const list = document.getElementById('comments-list');
@@ -601,7 +591,7 @@ async function loadComments() {
         return;
     }
     list.innerHTML = comments.map(c => {
-        const canDelete = currentUser && (currentUser.id === c.userId || currentUser.role === 'Admin' || currentUser.role === 'ProjectManager' );
+        const canDelete = currentUser && (currentUser.id === c.userId || currentUser.role === 'Admin' || currentUser.role === 'ProjectManager');
         return `
         <div class="d-flex gap-2 mb-3" id="comment-${c.id}">
             <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center flex-shrink-0"
@@ -622,7 +612,7 @@ async function loadComments() {
 
 async function deleteComment(commentId) {
     if (!currentUser) return;
-    const res = await fetch(`/api/comments/${commentId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/comments/${commentId}`, { method: 'DELETE' });
     if (res.ok) {
         loadComments();
     } else {
@@ -635,10 +625,10 @@ async function postComment() {
     const content = document.getElementById('comment-input').value.trim();
     if (!content) return;
     if (!currentUser) { showCommentAlert('danger', 'You must be logged in to comment.'); return; }
-    const res = await fetch(`/api/projects/${projectId}/comments`, {
+    const res = await authFetch(`/api/projects/${projectId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, userId: currentUser.id })
+        body: JSON.stringify({ content })
     });
     if (res.ok || res.status === 201) {
         document.getElementById('comment-input').value = '';
@@ -680,7 +670,7 @@ const statusOrder = ['Todo', 'InProgress', 'InReview', 'Done'];
 let _dragTaskId = null;
 
 async function loadKanban() {
-    const res = await fetch(`/api/tasks?projectId=${projectId}&pageSize=1000`);
+    const res = await authFetch(`/api/tasks?projectId=${projectId}&pageSize=1000`);
     if (!res.ok) { showKanbanAlert('danger', 'Failed to load tasks.'); return; }
     const data = await res.json();
     const tasks = data.items ?? [];
@@ -732,10 +722,10 @@ async function onDrop(event, status) {
     if (!_dragTaskId) return;
     if (!currentUser) { showKanbanAlert('danger', 'Login required.'); return; }
     const statusMap = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
-    const res = await fetch(`/api/tasks/${_dragTaskId}/status`, {
+    const res = await authFetch(`/api/tasks/${_dragTaskId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requesterId: currentUser.id, status: statusMap[status] })
+        body: JSON.stringify({ status: statusMap[status] })
     });
     _dragTaskId = null;
     if (res.ok) { loadKanban(); } else { const d = await res.json(); showKanbanAlert('danger', d.message || 'Error updating task.'); }
@@ -759,14 +749,13 @@ async function createTask() {
         title,
         description: document.getElementById('task-desc').value || null,
         projectId,
-        createdByUserId: currentUser.id,
         assignedToUserId: null,
         status: parseInt(document.getElementById('task-status').value),
         priority: parseInt(document.getElementById('task-priority').value),
         dueDate: document.getElementById('task-due').value ? new Date(document.getElementById('task-due').value).toISOString() : null,
         estimatedHours: null
     };
-    const res = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await authFetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (res.ok || res.status === 201) {
         bootstrap.Modal.getInstance(document.getElementById('addTaskModal')).hide();
         loadKanban();
@@ -779,7 +768,7 @@ async function createTask() {
 async function deleteTask(taskId) {
     if (!currentUser) return;
     if (!confirm('Delete this task?')) return;
-    const res = await fetch(`/api/tasks/${taskId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
     if (res.ok) { loadKanban(); } else { const d = await res.json(); showKanbanAlert('danger', d.message || 'Error deleting task.'); }
 }
 
@@ -788,7 +777,7 @@ const priorityIntMap = { Low: 0, Medium: 1, High: 2, Critical: 3 };
 
 async function openEditTaskModal(taskId) {
     if (!currentUser) { showKanbanAlert('danger', 'Login required.'); return; }
-    const res = await fetch(`/api/tasks/${taskId}`);
+    const res = await authFetch(`/api/tasks/${taskId}`);
     if (!res.ok) { showKanbanAlert('danger', 'Failed to load task.'); return; }
     const t = await res.json();
     document.getElementById('edit-task-id').value = t.id;
@@ -807,7 +796,6 @@ async function saveTask() {
     const taskId = document.getElementById('edit-task-id').value;
     const dueVal = document.getElementById('edit-task-due').value;
     const body = {
-        requesterId: currentUser.id,
         title,
         description: document.getElementById('edit-task-desc').value || null,
         status: parseInt(document.getElementById('edit-task-status').value),
@@ -816,7 +804,7 @@ async function saveTask() {
         estimatedHours: null,
         assignedToUserId: null
     };
-    const res = await fetch(`/api/tasks/${taskId}`, {
+    const res = await authFetch(`/api/tasks/${taskId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)

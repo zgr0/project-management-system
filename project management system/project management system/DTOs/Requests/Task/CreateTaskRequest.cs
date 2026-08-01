@@ -8,11 +8,9 @@ namespace project_management_system.DTOs.Requests.Task
         string? Description,
         int ProjectId,
         int? AssignedToUserId,
-        int CreatedByUserId,
         ModelTaskStatus Status,
         ModelTaskPriority Priority,
         DateTime? DueDate,
-        decimal? EstimatedHours,
-        int RequesterId
+        decimal? EstimatedHours
     );
 }

@@ -1,8 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
 using project_management_system.DTOs.Requests.Auth;
 using project_management_system.DTOs.Responses.User;
+using System.Security.Claims;
 
 namespace project_management_system.Endpoints
 {
@@ -17,11 +18,12 @@ namespace project_management_system.Endpoints
                     .Select(u => new UserResponse(u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department))
                     .ToListAsync();
                 return Results.Ok(users);
-            }).WithName("GetAllUsers");
+            }).RequireAuthorization().WithName("GetAllUsers").WithTags("Users");
 
-            app.MapPost("/api/users/{id}/reset-password", async (int id, AdminResetPasswordRequest req, AppDbContext db) =>
+            app.MapPost("/api/users/{id}/reset-password", async (int id, AdminResetPasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                bool isAdmin = await AuthHelper.IsAdmin(db, req.RequesterId);
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                bool isAdmin = await AuthHelper.IsAdmin(db, callerId);
                 if (!isAdmin)
                     return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
                 if (req.NewPassword.Length < 6)
@@ -33,10 +35,12 @@ namespace project_management_system.Endpoints
                 user.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"Password reset for {user.FirstName} {user.LastName}." });
-            }).WithName("AdminResetPassword");
-            app.MapPatch("/api/users/{id}/role", async (int id, int requesterId, RoleEnum newRole, AppDbContext db) =>
+            }).RequireAuthorization().WithName("AdminResetPassword").WithTags("Users");
+
+            app.MapPatch("/api/users/{id}/role", async (int id, RoleEnum newRole, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                bool isAdmin = await AuthHelper.IsAdmin(db, requesterId);
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                bool isAdmin = await AuthHelper.IsAdmin(db, callerId);
                 if (!isAdmin)
                     return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
@@ -46,10 +50,7 @@ namespace project_management_system.Endpoints
                 user.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"User {user.FirstName} {user.LastName} role updated to {newRole}." });
-            }).WithName("UpdateUserRole");
-        
-        
-                
-}
+            }).RequireAuthorization().WithName("UpdateUserRole").WithTags("Users");
+        }
     }
 }

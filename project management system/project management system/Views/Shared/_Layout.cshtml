@@ -123,8 +123,8 @@
                 user.id = user.userId;
                 localStorage.setItem('currentUser', JSON.stringify(user));
             }
-            // If role missing (pre-role sessions), force re-login to get fresh data
-            if (user.role === undefined) {
+            // If role or token missing, force re-login
+            if (user.role === undefined || !user.token) {
                 localStorage.removeItem('currentUser');
                 user = null;
             }
@@ -160,7 +160,7 @@
             sec.classList.remove('d-none');
             document.getElementById('cpw-admin-alert').className = 'alert d-none';
             document.getElementById('cpw-admin-new').value = '';
-            const res = await fetch('/api/users');
+            const res = await authFetch('/api/users');
             const users = res.ok ? await res.json() : [];
             document.getElementById('cpw-admin-user').innerHTML =
                 '<option value="">Select user...</option>' +
@@ -176,10 +176,10 @@
         const cf = document.getElementById('cpw-confirm').value;
         if (!cur || !nw || !cf) { showCpwAlert('warning', 'All fields required.'); return; }
         if (nw !== cf) { showCpwAlert('warning', 'New passwords do not match.'); return; }
-        const res = await fetch('/api/auth/change-password', {
+        const res = await authFetch('/api/auth/change-password', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: cu.id, currentPassword: cur, newPassword: nw })
+            body: JSON.stringify({ currentPassword: cur, newPassword: nw })
         });
         const data = await res.json();
         if (res.ok) {
@@ -199,10 +199,10 @@
         const nw = document.getElementById('cpw-admin-new').value;
         if (!userId) { showCpwAdminAlert('warning', 'Select a user.'); return; }
         if (!nw) { showCpwAdminAlert('warning', 'Enter new password.'); return; }
-        const res = await fetch(`/api/users/${userId}/reset-password`, {
+        const res = await authFetch(`/api/users/${userId}/reset-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ requesterId: cu.id, newPassword: nw })
+            body: JSON.stringify({ newPassword: nw })
         });
         const data = await res.json();
         if (res.ok) {

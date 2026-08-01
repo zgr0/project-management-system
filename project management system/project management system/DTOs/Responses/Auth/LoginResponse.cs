@@ -5,6 +5,7 @@ namespace project_management_system.DTOs.Responses.Auth
         string FirstName,
         string LastName,
         string Email,
-        string Role
+        string Role,
+        string Token
     );
 }

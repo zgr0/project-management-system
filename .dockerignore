@@ -5,5 +5,4 @@
 **/*.user
 .env
 appsettings.Development.json
-appsettings.Production.json
 appsettings.Staging.json

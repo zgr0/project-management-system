@@ -1,0 +1,122 @@
+using System.Net;
+using System.Net.Http.Json;
+using FluentAssertions;
+using Xunit;
+using project_management_system.Tests.Infrastructure;
+
+namespace project_management_system.Tests.Tests;
+
+public class AuthEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFactory>
+{
+    public AuthEndpointsTests(CustomWebApplicationFactory factory) : base(factory) { }
+
+    // --- Register ---
+
+    [Fact]
+    public async Task Register_ValidRequest_Returns200()
+    {
+        var client = AnonymousClient();
+        var request = new { firstName = "Test", lastName = "User", email = "new@test.com", password = "password123", role = "TeamMember" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        responseBody.Should().Contain("Kayıt");
+    }
+
+    [Fact]
+    public async Task Register_DuplicateEmail_Returns400()
+    {
+        var client = AnonymousClient();
+        var body = new { firstName = "Admin", lastName = "User", email = "admin@demo.com", password = "Demo1234", role = "Admin" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // --- Login ---
+
+    [Fact]
+    public async Task Login_ValidCredentials_ReturnsTokenAndUser()
+    {
+        var client = AnonymousClient();
+        var body = new { email = "admin@demo.com", password = "Demo1234" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        json.GetProperty("user").GetProperty("token").GetString().Should().NotBeNullOrEmpty();
+        json.GetProperty("user").GetProperty("email").GetString().Should().Be("admin@demo.com");
+    }
+
+    [Fact]
+    public async Task Login_WrongPassword_Returns400()
+    {
+        var client = AnonymousClient();
+        var body = new { email = "admin@demo.com", password = "wrongpassword" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Login_NonExistentEmail_Returns400()
+    {
+        var client = AnonymousClient();
+        var body = new { email = "nobody@demo.com", password = "Demo1234" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // --- Change Password ---
+
+    [Fact]
+    public async Task ChangePassword_NoAuth_Returns401()
+    {
+        var client = AnonymousClient();
+        var body = new { currentPassword = "Demo1234", newPassword = "NewPass123" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WrongCurrentPassword_Returns400()
+    {
+        var client = BurakClient();
+        var body = new { currentPassword = "WrongPassword", newPassword = "NewPass123" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ChangePassword_NewPasswordTooShort_Returns400()
+    {
+        var client = BurakClient();
+        var body = new { currentPassword = "Demo1234", newPassword = "abc" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ChangePassword_Valid_Returns200()
+    {
+        var client = SelinClient();
+        var body = new { currentPassword = "Demo1234", newPassword = "NewPass999" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+}

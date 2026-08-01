@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="project management system.Tests/project management system.Tests.csproj" />
   <Project Path="project management system/project management system.csproj" />
 </Solution>

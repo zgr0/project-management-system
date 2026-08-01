@@ -152,10 +152,10 @@ function badge(val) {
 }
 
 let _allUsers = [];
-let _pendingMembers = []; // [{userId, role, userName}]
+let _pendingMembers = [];
 
 async function loadUsers() {
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     if (!res.ok) return;
     _allUsers = await res.json();
     const opts = '<option value="">Select user...</option>' +
@@ -173,7 +173,7 @@ function addMemberToList() {
         return;
     }
     const role = parseInt(document.getElementById('proj-member-role').value);
-    const roleNames = ['Member',  'Viewer'];
+    const roleNames = ['Member', 'Viewer'];
     const userName = sel.options[sel.selectedIndex].text;
     _pendingMembers.push({ userId, role, userName, roleLabel: roleNames[role] });
     renderMemberList();
@@ -187,7 +187,6 @@ function removePendingMember(userId) {
 
 function renderMemberList() {
     const list = document.getElementById('proj-members-list');
-    const empty = document.getElementById('proj-members-empty');
     if (!_pendingMembers.length) {
         list.innerHTML = '<div class="text-center text-muted py-4 small" id="proj-members-empty">No members added</div>';
         return;
@@ -204,11 +203,9 @@ function renderMemberList() {
 
 async function loadProjects() {
     const status = document.getElementById('filter-status').value;
-    const myProjects = document.getElementById('filter-my-projects').checked;
-    let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}&userId=${currentUser?.id ?? ''}`;
+    let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}`;
     if (status) url += `&status=${status}`;
-    if (myProjects && currentUser) url += `&ownedOnly=true`;
-    const res = await fetch(url);
+    const res = await authFetch(url);
     if (!res.ok) return;
     const data = await res.json();
     totalCount = data.totalCount;
@@ -258,7 +255,7 @@ async function createProject() {
         status: parseInt(document.getElementById('proj-status').value),
         ownerId
     };
-    const res = await fetch('/api/projects', {
+    const res = await authFetch('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -266,12 +263,11 @@ async function createProject() {
     const data = await res.json();
     if (res.ok || res.status === 201) {
         const projectId = data.id;
-        // Add pending members
         for (const m of _pendingMembers) {
-            await fetch(`/api/projects/${projectId}/members`, {
+            await authFetch(`/api/projects/${projectId}/members`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: m.userId, role: m.role, requesterId: currentUser.id })
+                body: JSON.stringify({ userId: m.userId, role: m.role })
             });
         }
         bootstrap.Modal.getInstance(document.getElementById('createProjectModal')).hide();
@@ -280,7 +276,6 @@ async function createProject() {
         showAlert('create-project-alert', 'danger', data.message || 'Error creating project.');
     }
 }
-
 
 function showAlert(id, type, msg) {
     const el = document.getElementById(id);
@@ -296,7 +291,7 @@ function showPageAlert(id, type, msg) {
 async function deleteProject(projectId, projectName) {
     if (!currentUser) return;
     if (!confirm(`Delete project "${projectName}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/projects/${projectId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/projects/${projectId}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
         showPageAlert('projects-alert', 'success', `Project "${projectName}" deleted.`);
@@ -306,7 +301,7 @@ async function deleteProject(projectId, projectName) {
     }
 }
 
-['filter-status','filter-my-projects'].forEach(id => {
+['filter-status', 'filter-my-projects'].forEach(id => {
     document.getElementById(id).addEventListener('change', () => { currentPage = 1; });
 });
 

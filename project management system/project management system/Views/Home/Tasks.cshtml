@@ -159,20 +159,14 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Created By (User) *</label>
-                            <select class="form-select" id="task-created-by" required>
-                                <option value="">Select user...</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-6">
                             <label class="form-label">Assigned To</label>
                             <select class="form-select" id="task-assigned-to">
                                 <option value="">Unassigned</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
                             <label class="form-label">Status *</label>
                             <select class="form-select" id="task-status">
                                 <option value="0">Todo</option>
@@ -181,7 +175,7 @@
                                 <option value="3">Done</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-6">
                             <label class="form-label">Priority *</label>
                             <select class="form-select" id="task-priority">
                                 <option value="0">Low</option>
@@ -223,7 +217,7 @@ const statusColors = {
     Low: 'light', Medium: 'info', High: 'warning', Critical: 'danger'
 };
 
-function badge(val, textDark = false) {
+function badge(val) {
     const cls = statusColors[val] || 'secondary';
     const text = (cls === 'light' || cls === 'warning') ? 'text-dark' : '';
     return `<span class="badge bg-${cls} ${text}">${val}</span>`;
@@ -240,7 +234,7 @@ async function loadTasks() {
     if (priority) url += `priority=${priority}&`;
     if (myTasks && currentUser) url += `assignedToUserId=${currentUser.id}&`;
 
-    const res = await fetch(url);
+    const res = await authFetch(url);
     if (!res.ok) return;
     const data = await res.json();
     totalTaskCount = data.totalCount;
@@ -284,7 +278,7 @@ function changeTaskPage(delta) {
 }
 
 async function loadProjectsSelect() {
-    const res = await fetch(`/api/projects?pageSize=100&userId=${currentUser?.id ?? ''}`);
+    const res = await authFetch('/api/projects?pageSize=100');
     if (!res.ok) return;
     const data = await res.json();
     const sel = document.getElementById('task-project-id');
@@ -295,26 +289,22 @@ async function loadProjectsSelect() {
 }
 
 async function loadUsersSelect() {
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     if (!res.ok) return;
     const users = await res.json();
     const active = users.filter(u => !u.isDeleted);
-    ['task-created-by', 'task-assigned-to'].forEach(id => {
-        const sel = document.getElementById(id);
-        const placeholder = id === 'task-assigned-to' ? 'Unassigned' : 'Select user...';
-        sel.innerHTML = `<option value="">${placeholder}</option>`;
-        active.forEach(u => {
-            sel.innerHTML += `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`;
-        });
+    const sel = document.getElementById('task-assigned-to');
+    sel.innerHTML = '<option value="">Unassigned</option>';
+    active.forEach(u => {
+        sel.innerHTML += `<option value="${u.id}">${u.firstName} ${u.lastName} (${u.email})</option>`;
     });
 }
 
 async function createTask() {
     const title = document.getElementById('task-title').value.trim();
     const projectId = parseInt(document.getElementById('task-project-id').value);
-    const createdByUserId = parseInt(document.getElementById('task-created-by').value);
-    if (!title || !projectId || !createdByUserId) {
-        showAlert('create-task-alert', 'warning', 'Fill required fields (Title, Project, Created By).');
+    if (!title || !projectId) {
+        showAlert('create-task-alert', 'warning', 'Fill required fields (Title, Project).');
         return;
     }
     const assignedTo = document.getElementById('task-assigned-to').value;
@@ -324,14 +314,13 @@ async function createTask() {
         title,
         description: document.getElementById('task-desc').value || null,
         projectId,
-        createdByUserId,
         assignedToUserId: assignedTo ? parseInt(assignedTo) : null,
         status: parseInt(document.getElementById('task-status').value),
         priority: parseInt(document.getElementById('task-priority').value),
         dueDate: dueDate ? new Date(dueDate).toISOString() : null,
         estimatedHours: estHours ? parseFloat(estHours) : null
     };
-    const res = await fetch('/api/tasks', {
+    const res = await authFetch('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -357,7 +346,7 @@ async function updateStatus(select) {
     const newStatus = select.value;
     const statusValues = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
     select.disabled = true;
-    const res = await fetch(`/api/tasks/${taskId}/status`, {
+    const res = await authFetch(`/api/tasks/${taskId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: statusValues[newStatus] })
@@ -375,7 +364,7 @@ async function updateStatus(select) {
 async function deleteTask(taskId, taskTitle) {
     if (!currentUser) return;
     if (!confirm(`Delete task "${taskTitle}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/tasks/${taskId}?requesterId=${currentUser.id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
     const data = await res.json();
     if (res.ok) {
         showAlert('tasks-alert', 'success', `Task "${taskTitle}" deleted.`);
@@ -390,7 +379,7 @@ const priorityIntMap = { Low: 0, Medium: 1, High: 2, Critical: 3 };
 
 async function openEditTask(taskId) {
     if (!currentUser) return;
-    const res = await fetch(`/api/tasks/${taskId}`);
+    const res = await authFetch(`/api/tasks/${taskId}`);
     if (!res.ok) { showAlert('tasks-alert', 'danger', 'Failed to load task.'); return; }
     const t = await res.json();
 
@@ -410,7 +399,7 @@ async function openEditTask(taskId) {
 }
 
 async function loadUsersSelectInto(selectId, selectedId) {
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     if (!res.ok) return;
     const users = await res.json();
     const sel = document.getElementById(selectId);
@@ -428,7 +417,6 @@ async function saveEditTask() {
     const estVal = document.getElementById('edit-task-est-hours').value;
     const assignedVal = document.getElementById('edit-task-assigned-to').value;
     const body = {
-        requesterId: currentUser.id,
         title,
         description: document.getElementById('edit-task-desc').value || null,
         status: parseInt(document.getElementById('edit-task-status').value),
@@ -437,7 +425,7 @@ async function saveEditTask() {
         estimatedHours: estVal ? parseFloat(estVal) : null,
         assignedToUserId: assignedVal ? parseInt(assignedVal) : null
     };
-    const res = await fetch(`/api/tasks/${taskId}`, {
+    const res = await authFetch(`/api/tasks/${taskId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)

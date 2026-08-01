@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Authorization.Infrastructure;
 using project_management_system.DTOs.Requests.Project;
 using project_management_system.DTOs.Requests.Task;
 using project_management_system.DTOs.Responses.Project;
 using project_management_system.DTOs.Responses.Comment;
+using System.Security.Claims;
 
 namespace project_management_system.Endpoints
 {
@@ -14,17 +13,16 @@ namespace project_management_system.Endpoints
     {
         public static void MapProjectEndpoints(WebApplication app)
         {
-            var group = app.MapGroup("/api/projects").WithTags("Projects");
+            var group = app.MapGroup("/api/projects").WithTags("Projects").RequireAuthorization();
 
-            group.MapPost("/", async (CreateProjectRequest request, AppDbContext db) =>
+            group.MapPost("/", async (CreateProjectRequest request, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                
-                var userRole = await db.Users.Where(u => u.Id == request.RequesterId).Select(u => u.Role).FirstOrDefaultAsync();
-                
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var userRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+
                 if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager)
-                {
                     return Results.Forbid();
-                }
+
                 if (string.IsNullOrWhiteSpace(request.Name))
                     return Results.BadRequest(new { message = "Proje adı zorunludur." });
 
@@ -51,14 +49,13 @@ namespace project_management_system.Endpoints
                 return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Name, project.Status, project.CreatedAt });
             }).WithName("CreateProject");
 
-            group.MapGet("/", async (AppDbContext db, int page = 1, int pageSize = 10, string? status = null, int? userId = null) =>
+            group.MapGet("/", async (ClaimsPrincipal claimUser, AppDbContext db, int page = 1, int pageSize = 10, string? status = null) =>
             {
-                if (!userId.HasValue) return Results.Forbid();
-                var userRole = await db.Users.Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync();
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var userRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
                 if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager && userRole != RoleEnum.TeamMember)
-                {
                     return Results.Forbid();
-                }
+
                 var query = db.Projects
                     .Where(p => !p.IsDeleted)
                     .AsQueryable();
@@ -66,16 +63,15 @@ namespace project_management_system.Endpoints
                 if (!string.IsNullOrEmpty(status) && Enum.TryParse<ProjectStatus>(status, ignoreCase: true, out var parsedStatus))
                     query = query.Where(p => p.Status == parsedStatus);
 
-                if (userRole !!= RoleEnum.Admin)
+                if (userRole != RoleEnum.Admin)
                 {
                     var memberProjectIds = db.ProjectMembers
-                        .Where(m => m.UserId == userId.Value && m.IsActive)
+                        .Where(m => m.UserId == callerId && m.IsActive)
                         .Select(m => m.ProjectId);
-                    query = query.Where(p => p.OwnerId == userId.Value || memberProjectIds.Contains(p.Id));
+                    query = query.Where(p => p.OwnerId == callerId || memberProjectIds.Contains(p.Id));
                 }
 
                 var total = await query.CountAsync();
-
                 var items = await query
                     .OrderByDescending(p => p.CreatedAt)
                     .Skip((page - 1) * pageSize)
@@ -86,38 +82,32 @@ namespace project_management_system.Endpoints
                 return Results.Ok(new { items, totalCount = total, page, pageSize });
             }).WithName("GetProjects");
 
-            group.MapGet("/{id}", async (int id, int requesterId, AppDbContext db) =>
+            group.MapGet("/{id}", async (int id, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var project = await db.Projects
                     .Include(p => p.Owner)
                     .Where(p => p.Id == id && !p.IsDeleted)
                     .FirstOrDefaultAsync();
                 if (project == null) return Results.NotFound(new { message = "Project not found." });
 
-                bool canView = await AuthHelper.IsProjectMemberOrOwner(db, id, requesterId)
-                               || await AuthHelper.IsAdmin(db, requesterId);
+                bool canView = await AuthHelper.IsProjectMemberOrOwner(db, id, callerId)
+                               || await AuthHelper.IsAdmin(db, callerId);
                 if (!canView)
                     return Results.Json(new { message = "Access denied. You must be a project member or owner to view this project." }, statusCode: 403);
 
                 return Results.Ok(new ProjectDetailResponse(
-                    project.Id,
-                    project.Name,
-                    project.Description,
-                    project.StartDate,
-                    project.EndDate,
-                    project.Status.ToString(),
-                    project.OwnerId,
+                    project.Id, project.Name, project.Description, project.StartDate, project.EndDate,
+                    project.Status.ToString(), project.OwnerId,
                     project.Owner.FirstName + " " + project.Owner.LastName,
-                    project.Owner.Email,
-                    project.IsArchived,
-                    project.ArchivedAt,
-                    project.CreatedAt,
-                    project.UpdatedAt
+                    project.Owner.Email, project.IsArchived, project.ArchivedAt,
+                    project.CreatedAt, project.UpdatedAt
                 ));
             }).WithName("GetProjectById");
 
-            group.MapPut("/{id}", async (int id, UpdateProjectRequest req, AppDbContext db) =>
+            group.MapPut("/{id}", async (int id, UpdateProjectRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 if (string.IsNullOrWhiteSpace(req.Name))
                     return Results.BadRequest(new { message = "Name is required." });
 
@@ -125,7 +115,7 @@ namespace project_management_system.Endpoints
                 if (project == null)
                     return Results.NotFound(new { message = "Project not found." });
 
-                bool canEdit = await AuthHelper.IsProjectOwnerOrAdmin(db, id, req.RequesterId);
+                bool canEdit = await AuthHelper.IsProjectOwnerOrAdmin(db, id, callerId);
                 if (!canEdit)
                     return Results.Json(new { message = "Access denied. Only the project owner or Admin can edit projects." }, statusCode: 403);
 
@@ -146,18 +136,11 @@ namespace project_management_system.Endpoints
                     .Include(m => m.User)
                     .Where(m => m.ProjectId == id && m.IsActive)
                     .Select(m => new ProjectMemberResponse(
-                        m.Id,
-                        m.UserId,
-                        m.User.FirstName + " " + m.User.LastName,
-                        m.User.Email,
-                        m.User.Department,
-                        m.User.Role.ToString(),
-                        m.Role.ToString(),
-                        m.JoinedAt
-                    ))
+                        m.Id, m.UserId, m.User.FirstName + " " + m.User.LastName,
+                        m.User.Email, m.User.Department, m.User.Role.ToString(),
+                        m.Role.ToString(), m.JoinedAt))
                     .ToListAsync();
                 return Results.Ok(members);
-
             }).WithName("GetProjectMembers");
 
             group.MapGet("/{id}/comments", async (int id, AppDbContext db) =>
@@ -171,33 +154,29 @@ namespace project_management_system.Endpoints
                 return Results.Ok(comments);
             }).WithName("GetProjectComments");
 
-            group.MapPost("/{id}/comments",async (int id, CreateCommentRequest req, AppDbContext db) =>
+            group.MapPost("/{id}/comments", async (int id, CreateCommentRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 if (string.IsNullOrWhiteSpace(req.Content))
                     return Results.BadRequest(new { message = "Comment content is required." });
 
                 var projectExists = await db.Projects.AnyAsync(p => p.Id == id && !p.IsDeleted);
                 if (!projectExists) return Results.NotFound(new { message = "Project not found." });
 
-                var userExists = await db.Users.AnyAsync(u => u.Id == req.UserId && !u.IsDeleted);
-                if (!userExists) return Results.BadRequest(new { message = "Invalid user." });
-
-                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, id, req.UserId);
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, id, callerId);
                 if (!authorized)
                     return Results.Json(new { message = "Access denied. Must be a project member or owner to comment." }, statusCode: 403);
-                bool isViewer = await db.ProjectMembers
-    .AnyAsync(m => m.ProjectId == id
-               && m.UserId == req.UserId
-               && m.IsActive
-               && m.Role == ProjectMemberRole.Viewer);
 
+                bool isViewer = await db.ProjectMembers
+                    .AnyAsync(m => m.ProjectId == id && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
                 if (isViewer)
                     return Results.Json(new { message = "Access denied. Viewers are not allowed to comment." }, statusCode: 403);
+
                 var comment = new CommentModel
                 {
                     Content = req.Content,
                     ProjectId = id,
-                    UserId = req.UserId,
+                    UserId = callerId,
                     CreatedAt = DateTime.UtcNow,
                     IsDeleted = false
                 };
@@ -207,9 +186,10 @@ namespace project_management_system.Endpoints
                     new { comment.Id, comment.Content, comment.CreatedAt });
             }).WithName("CreateProjectComment");
 
-            group.MapPost("/{projectId}/members", async (int projectId, AddProjectMemberRequest request, AppDbContext db) =>
+            group.MapPost("/{projectId}/members", async (int projectId, AddProjectMemberRequest request, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                bool canManage = await AuthHelper.IsProjectOwnerOrAdmin(db, projectId, request.RequesterId);
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                bool canManage = await AuthHelper.IsProjectOwnerOrAdmin(db, projectId, callerId);
                 if (!canManage)
                     return Results.Json(new { message = "Access denied. Only the project owner or Admin can add members." }, statusCode: 403);
 
@@ -242,9 +222,10 @@ namespace project_management_system.Endpoints
                     new { member.Id, member.ProjectId, member.UserId, Role = member.Role.ToString(), member.JoinedAt });
             }).WithName("AddProjectMember");
 
-            group.MapDelete("/{projectId}/members/{memberId}", async (int projectId, int memberId, int requesterId, AppDbContext db) =>
+            group.MapDelete("/{projectId}/members/{memberId}", async (int projectId, int memberId, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
-                bool canManage = await AuthHelper.IsProjectOwnerOrAdmin(db, projectId, requesterId);
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                bool canManage = await AuthHelper.IsProjectOwnerOrAdmin(db, projectId, callerId);
                 if (!canManage)
                     return Results.Json(new { message = "Access denied. Only the project owner or Admin can remove members." }, statusCode: 403);
 
@@ -258,13 +239,14 @@ namespace project_management_system.Endpoints
                 return Results.Ok(new { message = "Member removed." });
             }).WithName("RemoveProjectMember");
 
-            group.MapDelete("/{id}", async (int id, int requesterId, AppDbContext db) =>
+            group.MapDelete("/{id}", async (int id, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
                 if (project == null)
                     return Results.NotFound(new { message = "Project not found." });
 
-                bool canDelete = await AuthHelper.IsProjectOwnerOrAdmin(db, id, requesterId);
+                bool canDelete = await AuthHelper.IsProjectOwnerOrAdmin(db, id, callerId);
                 if (!canDelete)
                     return Results.Json(new { message = "Access denied. Only the project owner or Admin can delete projects." }, statusCode: 403);
 
