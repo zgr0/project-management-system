@@ -19,12 +19,9 @@
                     <option>Completed</option><option>Cancelled</option>
                 </select>
             </div>
-            <div class="col-auto d-flex align-items-end">
-                <div class="form-check mb-1 me-3">
-                    <input class="form-check-input" type="checkbox" id="filter-my-projects" onchange="loadProjects()">
-                    <label class="form-check-label" for="filter-my-projects">My Projects</label>
-                </div>
-                <button class="btn btn-sm btn-outline-secondary" onclick="loadProjects()">Apply</button>
+            <div class="col-md-5">
+                <label class="form-label mb-1">Search</label>
+                <input type="text" class="form-control form-control-sm" id="filter-search" placeholder="Search by name…" oninput="currentPage=1;loadProjects()">
             </div>
         </div>
     </div>
@@ -203,8 +200,10 @@ function renderMemberList() {
 
 async function loadProjects() {
     const status = document.getElementById('filter-status').value;
+    const search = document.getElementById('filter-search').value.trim();
     let url = `/api/projects?page=${currentPage}&pageSize=${pageSize}`;
     if (status) url += `&status=${status}`;
+    if (search) url += `&name=${encodeURIComponent(search)}`;
     const res = await authFetch(url);
     if (!res.ok) return;
     const data = await res.json();
@@ -214,14 +213,14 @@ async function loadProjects() {
         tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No projects found</td></tr>';
     } else {
         tbody.innerHTML = data.items.map(p => `
-            <tr>
+            <tr class="table-link-row" onclick="if(!event.target.closest('button,a'))location.href='/Home/ProjectDetail?id=${p.id}'">
                 <td>${p.id}</td>
                 <td><a href="/Home/ProjectDetail?id=${p.id}" class="fw-semibold text-decoration-none">${p.name}</a></td>
-                <td>${p.description || '<span class="text-muted">-</span>'}</td>
+                <td><span class="desc-col" title="${(p.description||'').replace(/"/g,'&quot;')}">${p.description || '<span class="text-muted">-</span>'}</span></td>
                 <td>${badge(p.status)}</td>
                 <td>${new Date(p.startDate).toLocaleDateString()}</td>
                 <td>${p.endDate ? new Date(p.endDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
-                <td class="d-flex gap-1">
+                <td class="d-flex gap-1" onclick="event.stopPropagation()">
                     <a href="/Home/ProjectDetail?id=${p.id}" class="btn btn-sm btn-outline-secondary">View</a>
                     ${currentUser ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteProject(${p.id}, '${p.name.replace(/'/g, "\\'")}')">Delete</button>` : ''}
                 </td>
@@ -301,9 +300,7 @@ async function deleteProject(projectId, projectName) {
     }
 }
 
-['filter-status', 'filter-my-projects'].forEach(id => {
-    document.getElementById(id).addEventListener('change', () => { currentPage = 1; });
-});
+document.getElementById('filter-status').addEventListener('change', () => { currentPage = 1; loadProjects(); });
 
 document.getElementById('createProjectModal').addEventListener('show.bs.modal', () => {
     document.getElementById('proj-name').value = '';

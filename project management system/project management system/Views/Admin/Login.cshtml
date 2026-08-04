@@ -55,7 +55,7 @@ async function adminLogin() {
     const password = document.getElementById('admin-password').value;
     if (!email || !password) { showAlert('warning', 'Email and password required.'); return; }
 
-    const res = await fetch('/api/auth/login', {
+    const res = await fetch('/api/admin/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
@@ -70,8 +70,17 @@ async function adminLogin() {
         role: data.user.role,
         firstName: data.user.firstName,
         lastName: data.user.lastName,
-        email: data.user.email
+        email: data.user.email,
+        token: data.user.token
     }));
+
+    // Set server-side cookie so the panel route is protected server-side
+    await fetch('/api/admin/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: data.user.token })
+    });
+
     window.location.href = '/admin/panel';
 }
 

@@ -11,14 +11,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>(function(){var t=localStorage.getItem('ep-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <style>
-        body { font-family: 'Inter', sans-serif; background: #f8f9fa; }
+        .status-dot { display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px; }
+        .status-dot.active { background:#16a34a; }
+        .status-dot.inactive { background:#9ca3af; }
+        .activity-item { border-left:3px solid var(--bs-border-color);padding:8px 12px;margin-bottom:8px;border-radius:0 6px 6px 0; }
+        .activity-item.comment { border-left-color:#0ea5e9; }
+        .activity-item.history { border-left-color:#8b5cf6; }
     </style>
 </head>
 <body>
 <nav class="navbar navbar-light bg-white border-bottom mb-4">
-    <div class="container">
+    <div class="container-fluid px-4">
         <span class="navbar-brand fw-bold">ProjectManager <span class="badge bg-danger ms-1" style="font-size:.65rem">ADMIN</span></span>
         <div class="d-flex align-items-center gap-3">
             <span class="text-muted small" id="nav-username"></span>
@@ -28,7 +35,7 @@
     </div>
 </nav>
 
-<div class="container">
+<div class="container-fluid px-4">
 
 <div id="admin-access-denied" class="alert alert-danger d-none">
     Access denied. Admin only. <a href="/admin/login">Login</a>
@@ -36,8 +43,9 @@
 
 <div id="admin-content" class="d-none">
 
-    <div class="row g-3 mb-4">
-        <div class="col-sm-3">
+    <!-- User stats row -->
+    <div class="row g-3 mb-2">
+        <div class="col-6 col-sm-3">
             <div class="card text-center">
                 <div class="card-body py-3">
                     <div class="fs-3 fw-bold text-primary" id="stat-total">—</div>
@@ -45,7 +53,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-sm-3">
+        <div class="col-6 col-sm-3">
             <div class="card text-center">
                 <div class="card-body py-3">
                     <div class="fs-3 fw-bold text-danger" id="stat-admin">—</div>
@@ -53,7 +61,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-sm-3">
+        <div class="col-6 col-sm-3">
             <div class="card text-center">
                 <div class="card-body py-3">
                     <div class="fs-3 fw-bold text-success" id="stat-pm">—</div>
@@ -61,7 +69,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-sm-3">
+        <div class="col-6 col-sm-3">
             <div class="card text-center">
                 <div class="card-body py-3">
                     <div class="fs-3 fw-bold text-info" id="stat-tm">—</div>
@@ -71,27 +79,133 @@
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-            Users
-            <input type="text" class="form-control form-control-sm w-auto" id="search-input" placeholder="Search..." oninput="filterUsers()">
+    <!-- System stats row -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-secondary" id="stat-projects">—</div>
+                    <div class="text-muted small">Total Projects</div>
+                </div>
+            </div>
         </div>
-        <div class="card-body p-0">
-            <div id="users-alert" class="alert d-none m-3"></div>
-            <table class="table table-hover mb-0">
-                <thead>
-                    <tr>
-                        <th>ID</th><th>Name</th><th>Email</th><th>Department</th><th>Role</th><th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="users-body">
-                    <tr><td colspan="6" class="text-center text-muted py-3">Loading...</td></tr>
-                </tbody>
-            </table>
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-secondary" id="stat-tasks">—</div>
+                    <div class="text-muted small">Total Tasks</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-warning" id="stat-open">—</div>
+                    <div class="text-muted small">Open Tasks</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold text-danger" id="stat-overdue">—</div>
+                    <div class="text-muted small">Overdue Tasks</div>
+                </div>
+            </div>
         </div>
     </div>
-</div>
-</div>
+
+    <!-- Tab navigation -->
+    <ul class="nav nav-tabs mb-3" id="adminTabs">
+        <li class="nav-item">
+            <button class="nav-link active" onclick="switchTab('users', this)">Users</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" onclick="switchTab('projects', this)">Projects</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" onclick="switchTab('activity', this)">Activity</button>
+        </li>
+    </ul>
+
+    <!-- USERS TAB -->
+    <div id="tab-users">
+        <div class="card">
+            <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>Users</span>
+                <div class="d-flex gap-2 flex-wrap align-items-center">
+                    <select class="form-select form-select-sm w-auto" id="role-filter" onchange="filterUsers()">
+                        <option value="">All Roles</option>
+                        <option value="Admin">Admin</option>
+                        <option value="ProjectManager">Project Manager</option>
+                        <option value="TeamMember">Team Member</option>
+                    </select>
+                    <select class="form-select form-select-sm w-auto" id="status-filter" onchange="filterUsers()">
+                        <option value="">All Status</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                    <input type="text" class="form-control form-control-sm w-auto" id="search-input" placeholder="Search..." oninput="filterUsers()">
+                    <button class="btn btn-sm btn-primary" onclick="openCreateUserModal()">+ New User</button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="users-alert" class="alert d-none m-3"></div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th><th>Name</th><th>Email</th><th>Department</th><th>Role</th><th>Status</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-body">
+                            <tr><td colspan="7" class="text-center text-muted py-3">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROJECTS TAB -->
+    <div id="tab-projects" class="d-none">
+        <div class="card">
+            <div class="card-header fw-semibold">All Projects</div>
+            <div class="card-body p-0">
+                <div id="projects-alert" class="alert d-none m-3"></div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th><th>Name</th><th>Status</th><th>Owner</th><th>Created</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="projects-body">
+                            <tr><td colspan="6" class="text-center text-muted py-3">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTIVITY TAB -->
+    <div id="tab-activity" class="d-none">
+        <div class="card">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                Recent Activity
+                <button class="btn btn-sm btn-outline-secondary" onclick="loadActivity()">Refresh</button>
+            </div>
+            <div class="card-body">
+                <div id="activity-body">
+                    <p class="text-muted text-center py-3">Loading...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /admin-content -->
+</div><!-- /container -->
 
 <!-- Change Role Modal -->
 <div class="modal fade" id="changeRoleModal" tabindex="-1">
@@ -113,7 +227,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary" onclick="saveRole()">Save</button>
+                <button type="button" class="btn btn-primary" id="role-save-btn" onclick="saveRole()">Save</button>
             </div>
         </div>
     </div>
@@ -141,15 +255,90 @@
     </div>
 </div>
 
+<!-- Create User Modal -->
+<div class="modal fade" id="createUserModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create User</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="create-alert" class="alert d-none"></div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label">First Name *</label>
+                        <input type="text" class="form-control" id="create-firstname" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Last Name *</label>
+                        <input type="text" class="form-control" id="create-lastname" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Email *</label>
+                        <input type="email" class="form-control" id="create-email" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Password * <span class="text-muted small">(min 6 chars)</span></label>
+                        <input type="password" class="form-control" id="create-password" autocomplete="new-password" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Role *</label>
+                        <select class="form-select" id="create-role">
+                            <option value="TeamMember">Team Member</option>
+                            <option value="ProjectManager">Project Manager</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Department</label>
+                        <input type="text" class="form-control" id="create-dept" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="createUser()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Deactivate Confirm Modal -->
+<div class="modal fade" id="deactivateModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deactivate-title">Deactivate User</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="deactivate-alert" class="alert d-none"></div>
+                <p class="mb-0"><strong id="deactivate-username"></strong> — <span id="deactivate-action-desc"></span></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="deactivate-confirm-btn" onclick="confirmDeactivate()">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 <script src="~/js/site.js"></script>
 <script>
 const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
 let allUsers = [];
 let selectedUserId = null;
+let deactivateAction = null; // 'deactivate' or 'activate'
 
 const roleColors = { Admin: 'danger', ProjectManager: 'success', TeamMember: 'info' };
-const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">${r}</span>`;
+const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">${r === 'ProjectManager' ? 'PM' : r}</span>`;
+const statusBadge = active => active
+    ? `<span class="status-dot active"></span><span class="text-success small">Active</span>`
+    : `<span class="status-dot inactive"></span><span class="text-muted small">Inactive</span>`;
+
+const projectStatusColors = { Planning:'secondary', Active:'primary', OnHold:'warning', Completed:'success', Cancelled:'danger' };
 
 (async function init() {
     if (!currentUser || currentUser.role !== 'Admin') {
@@ -158,18 +347,31 @@ const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">$
     }
     document.getElementById('nav-username').textContent = currentUser.firstName + ' ' + currentUser.lastName;
     document.getElementById('admin-content').classList.remove('d-none');
-    await loadUsers();
+    await Promise.all([loadUsers(), loadSystemStats()]);
 })();
 
+// ── Tabs ────────────────────────────────────────────────────────────────────
+function switchTab(tab, btn) {
+    document.querySelectorAll('#adminTabs .nav-link').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['users','projects','activity'].forEach(t =>
+        document.getElementById('tab-' + t).classList.toggle('d-none', t !== tab));
+    if (tab === 'projects' && !document.getElementById('projects-body').dataset.loaded)
+        loadProjects();
+    if (tab === 'activity' && !document.getElementById('activity-body').dataset.loaded)
+        loadActivity();
+}
+
+// ── Users ────────────────────────────────────────────────────────────────────
 async function loadUsers() {
     const res = await authFetch('/api/users');
     if (!res.ok) { showUsersAlert('danger', 'Failed to load users.'); return; }
     allUsers = await res.json();
-    updateStats();
+    updateUserStats();
     renderTable(allUsers);
 }
 
-function updateStats() {
+function updateUserStats() {
     document.getElementById('stat-total').textContent = allUsers.length;
     document.getElementById('stat-admin').textContent = allUsers.filter(u => u.role === 'Admin').length;
     document.getElementById('stat-pm').textContent = allUsers.filter(u => u.role === 'ProjectManager').length;
@@ -178,18 +380,23 @@ function updateStats() {
 
 function filterUsers() {
     const q = document.getElementById('search-input').value.toLowerCase();
-    const filtered = allUsers.filter(u =>
-        (u.firstName + ' ' + u.lastName).toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.department || '').toLowerCase().includes(q)
-    );
+    const roleF = document.getElementById('role-filter').value;
+    const statusF = document.getElementById('status-filter').value;
+    const filtered = allUsers.filter(u => {
+        const nameMatch = (u.firstName + ' ' + u.lastName).toLowerCase().includes(q)
+            || u.email.toLowerCase().includes(q)
+            || (u.department || '').toLowerCase().includes(q);
+        const roleMatch = !roleF || u.role === roleF;
+        const statusMatch = !statusF || (statusF === 'active' ? u.isActive : !u.isActive);
+        return nameMatch && roleMatch && statusMatch;
+    });
     renderTable(filtered);
 }
 
 function renderTable(users) {
     const tbody = document.getElementById('users-body');
     if (!users.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No users found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No users found.</td></tr>';
         return;
     }
     tbody.innerHTML = users.map(u => `
@@ -199,40 +406,134 @@ function renderTable(users) {
             <td class="text-muted small">${u.email}</td>
             <td class="text-muted small">${u.department || '—'}</td>
             <td>${roleBadge(u.role)}</td>
+            <td>${statusBadge(u.isActive)}</td>
             <td>
-                <div class="d-flex gap-1">
-                    <button class="btn btn-sm btn-outline-primary" onclick="openRoleModal(${u.id}, '${u.firstName} ${u.lastName}', '${u.role}')">Role</button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="openPwModal(${u.id}, '${u.firstName} ${u.lastName}')">Reset PW</button>
+                <div class="d-flex gap-1 flex-wrap">
+                    <button class="btn btn-sm btn-outline-primary" onclick="openRoleModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', '${u.role}')">Role</button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="openPwModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}')">PW</button>
+                    ${u.isActive
+                        ? `<button class="btn btn-sm btn-outline-danger" onclick="openDeactivateModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', 'deactivate')">Deactivate</button>`
+                        : `<button class="btn btn-sm btn-outline-success" onclick="openDeactivateModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', 'activate')">Activate</button>`}
                 </div>
             </td>
         </tr>`).join('');
 }
 
+function esc(s) { return s.replace(/'/g, "\\'"); }
+
+// ── System stats ─────────────────────────────────────────────────────────────
+async function loadSystemStats() {
+    const res = await authFetch('/api/admin/stats');
+    if (!res.ok) return;
+    const d = await res.json();
+    document.getElementById('stat-projects').textContent = d.totalProjects;
+    document.getElementById('stat-tasks').textContent = d.totalTasks;
+    document.getElementById('stat-open').textContent = d.openTasks;
+    document.getElementById('stat-overdue').textContent = d.overdueTasks;
+}
+
+// ── Projects ─────────────────────────────────────────────────────────────────
+async function loadProjects() {
+    document.getElementById('projects-body').dataset.loaded = '1';
+    const res = await authFetch('/api/projects?pageSize=100');
+    if (!res.ok) { showEl('projects-alert', 'danger', 'Failed to load projects.'); return; }
+    const data = await res.json();
+    const projects = data.items || [];
+    const tbody = document.getElementById('projects-body');
+    if (!projects.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No projects.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = projects.map(p => `
+        <tr>
+            <td class="text-muted small">${p.id}</td>
+            <td class="fw-semibold">${p.name}</td>
+            <td><span class="badge bg-${projectStatusColors[p.status] || 'secondary'}">${p.status}</span></td>
+            <td class="text-muted small">${p.ownerId}</td>
+            <td class="text-muted small">${new Date(p.createdAt).toLocaleDateString()}</td>
+            <td>
+                <a href="/Home/ProjectDetail?id=${p.id}" class="btn btn-sm btn-outline-secondary" target="_blank">View</a>
+            </td>
+        </tr>`).join('');
+}
+
+// ── Activity ──────────────────────────────────────────────────────────────────
+async function loadActivity() {
+    document.getElementById('activity-body').dataset.loaded = '1';
+    const res = await authFetch('/api/activity?limit=30');
+    if (!res.ok) { document.getElementById('activity-body').innerHTML = '<p class="text-danger">Failed to load activity.</p>'; return; }
+    const items = await res.json();
+    if (!items.length) { document.getElementById('activity-body').innerHTML = '<p class="text-muted text-center">No activity.</p>'; return; }
+    document.getElementById('activity-body').innerHTML = items.map(a => `
+        <div class="activity-item ${a.type}">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <span class="fw-semibold small">${a.userName}</span>
+                    <span class="text-muted small ms-2">${a.type === 'comment' ? '💬' : '🔄'} ${a.context}</span>
+                    <div class="mt-1 small">${a.message}</div>
+                </div>
+                <span class="text-muted small text-nowrap ms-3">${new Date(a.createdAt).toLocaleString()}</span>
+            </div>
+        </div>`).join('');
+}
+
+// ── Role modal ────────────────────────────────────────────────────────────────
 function openRoleModal(userId, name, currentRole) {
     selectedUserId = userId;
     document.getElementById('role-username').textContent = name;
-    document.getElementById('role-select').value = currentRole;
-    document.getElementById('role-alert').className = 'alert d-none';
+
+    const sel = document.getElementById('role-select');
+    const alertEl = document.getElementById('role-alert');
+    const saveBtn = document.getElementById('role-save-btn');
+
+    // Reset state
+    sel.value = currentRole;
+    Array.from(sel.options).forEach(o => { o.disabled = false; o.title = ''; });
+    alertEl.className = 'alert d-none';
+    saveBtn.disabled = false;
+
+    // Guard: if this user is the only active admin, prevent demotion
+    const isLastAdmin = currentRole === 'Admin' &&
+        allUsers.filter(u => u.role === 'Admin' && u.isActive).length <= 1;
+
+    if (isLastAdmin) {
+        sel.querySelectorAll('option:not([value="Admin"])').forEach(o => {
+            o.disabled = true;
+            o.title = 'Cannot demote the last admin';
+        });
+        alertEl.className = 'alert alert-warning';
+        alertEl.textContent = 'This is the only active admin. Role cannot be changed.';
+        saveBtn.disabled = true;
+    }
+
     new bootstrap.Modal(document.getElementById('changeRoleModal')).show();
 }
 
 async function saveRole() {
     const newRole = document.getElementById('role-select').value;
-    const res = await authFetch(`/api/users/${selectedUserId}/role?newRole=${newRole}`, {
-        method: 'PATCH'
-    });
+
+    // Client-side double-check
+    const targetUser = allUsers.find(u => u.id === selectedUserId);
+    if (targetUser?.role === 'Admin' && newRole !== 'Admin') {
+        const activeAdminCount = allUsers.filter(u => u.role === 'Admin' && u.isActive).length;
+        if (activeAdminCount <= 1) {
+            showModalAlert('role-alert', 'danger', 'Cannot demote the last admin.');
+            return;
+        }
+    }
+
+    const res = await authFetch(`/api/users/${selectedUserId}/role?newRole=${newRole}`, { method: 'PATCH' });
     const data = await res.json();
     if (res.ok) {
         bootstrap.Modal.getInstance(document.getElementById('changeRoleModal')).hide();
         await loadUsers();
         showUsersAlert('success', data.message || 'Role updated.');
     } else {
-        const el = document.getElementById('role-alert');
-        el.className = 'alert alert-danger';
-        el.textContent = data.message || 'Error updating role.';
+        showModalAlert('role-alert', 'danger', data.message || 'Error updating role.');
     }
 }
 
+// ── Password modal ────────────────────────────────────────────────────────────
 function openPwModal(userId, name) {
     selectedUserId = userId;
     document.getElementById('pw-username').textContent = name;
@@ -243,12 +544,7 @@ function openPwModal(userId, name) {
 
 async function savePassword() {
     const newPassword = document.getElementById('pw-new').value;
-    if (!newPassword) {
-        const el = document.getElementById('pw-alert');
-        el.className = 'alert alert-warning';
-        el.textContent = 'Password required.';
-        return;
-    }
+    if (!newPassword) { showModalAlert('pw-alert', 'warning', 'Password required.'); return; }
     const res = await authFetch(`/api/users/${selectedUserId}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -259,21 +555,96 @@ async function savePassword() {
         bootstrap.Modal.getInstance(document.getElementById('resetPwModal')).hide();
         showUsersAlert('success', data.message || 'Password reset.');
     } else {
-        const el = document.getElementById('pw-alert');
-        el.className = 'alert alert-danger';
-        el.textContent = data.message || 'Error resetting password.';
+        showModalAlert('pw-alert', 'danger', data.message || 'Error resetting password.');
     }
 }
 
-function showUsersAlert(type, msg) {
-    const el = document.getElementById('users-alert');
-    el.className = `alert alert-${type}`;
-    el.textContent = msg;
-    setTimeout(() => el.className = 'alert d-none', 4000);
+// ── Create user modal ─────────────────────────────────────────────────────────
+function openCreateUserModal() {
+    ['create-firstname','create-lastname','create-email','create-password','create-dept']
+        .forEach(id => document.getElementById(id).value = '');
+    document.getElementById('create-role').value = 'TeamMember';
+    document.getElementById('create-alert').className = 'alert d-none';
+    new bootstrap.Modal(document.getElementById('createUserModal')).show();
 }
 
-function adminLogout() {
+async function createUser() {
+    const body = {
+        firstName: document.getElementById('create-firstname').value.trim(),
+        lastName:  document.getElementById('create-lastname').value.trim(),
+        email:     document.getElementById('create-email').value.trim(),
+        password:  document.getElementById('create-password').value,
+        role:      document.getElementById('create-role').value,
+        department: document.getElementById('create-dept').value.trim() || null
+    };
+    if (!body.firstName || !body.lastName || !body.email || !body.password) {
+        showModalAlert('create-alert', 'warning', 'All required fields must be filled.');
+        return;
+    }
+    const res = await authFetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('createUserModal')).hide();
+        await loadUsers();
+        showUsersAlert('success', `User ${body.firstName} ${body.lastName} created.`);
+    } else {
+        showModalAlert('create-alert', 'danger', data.message || 'Error creating user.');
+    }
+}
+
+// ── Deactivate/activate modal ─────────────────────────────────────────────────
+function openDeactivateModal(userId, name, action) {
+    selectedUserId = userId;
+    deactivateAction = action;
+    document.getElementById('deactivate-username').textContent = name;
+    document.getElementById('deactivate-title').textContent = action === 'deactivate' ? 'Deactivate User' : 'Activate User';
+    document.getElementById('deactivate-action-desc').textContent =
+        action === 'deactivate' ? 'will be deactivated and cannot log in.' : 'will be reactivated.';
+    document.getElementById('deactivate-confirm-btn').className =
+        action === 'deactivate' ? 'btn btn-danger' : 'btn btn-success';
+    document.getElementById('deactivate-confirm-btn').textContent = action === 'deactivate' ? 'Deactivate' : 'Activate';
+    document.getElementById('deactivate-alert').className = 'alert d-none';
+    new bootstrap.Modal(document.getElementById('deactivateModal')).show();
+}
+
+async function confirmDeactivate() {
+    const url = `/api/users/${selectedUserId}/${deactivateAction}`;
+    const res = await authFetch(url, { method: 'PATCH' });
+    const data = await res.json();
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('deactivateModal')).hide();
+        await loadUsers();
+        showUsersAlert('success', data.message);
+    } else {
+        showModalAlert('deactivate-alert', 'danger', data.message || 'Error.');
+    }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function showUsersAlert(type, msg) {
+    showEl('users-alert', type, msg);
+    setTimeout(() => document.getElementById('users-alert').className = 'alert d-none', 4000);
+}
+
+function showEl(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+function showModalAlert(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
+
+async function adminLogout() {
     localStorage.removeItem('currentUser');
+    await fetch('/api/admin/session', { method: 'DELETE' });
     window.location.href = '/admin/login';
 }
 </script>

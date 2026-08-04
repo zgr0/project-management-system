@@ -27,7 +27,7 @@ namespace project_management_system.Endpoints
                     LastName = request.LastName,
                     Email = request.Email,
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-                    Role = request.Role,
+                    Role = RoleEnum.TeamMember,
                     CreatedAt = DateTime.UtcNow,
                     IsActive = true,
                     IsDeleted = false
@@ -39,9 +39,13 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/login", async (LoginRequest request, AppDbContext db, JwtService jwt) =>
             {
-                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email && !u.IsDeleted);
                 if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
                     return Results.BadRequest(new { message = "Yanlış parola veya eposta" });
+                if (!user.IsActive)
+                    return Results.BadRequest(new { message = "Account is deactivated. Contact your administrator." });
+                if (user.Role == RoleEnum.Admin)
+                    return Results.BadRequest(new { message = "Admin accounts must log in via /admin/login." });
 
                 var token = jwt.GenerateToken(user);
                 return Results.Ok(new

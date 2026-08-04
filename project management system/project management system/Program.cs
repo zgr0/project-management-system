@@ -28,6 +28,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
         };
+    })
+    .AddCookie("AdminCookie", options =>
+    {
+        options.LoginPath = "/admin/login";
+        options.AccessDeniedPath = "/admin/login";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
     });
 
 builder.Services.AddAuthorization();
@@ -44,7 +52,7 @@ builder.Services.AddOpenApi(options =>
         {
             Title = "Project Management API",
             Version = "v1",
-            Description = "JWT-authenticated REST API. Login via POST /api/auth/login to get a token, then use the Authorize button."
+            Description = "JWT-authenticated REST API. Regular users: POST /api/auth/login. Admins: POST /api/admin/auth/login. Paste the returned token into the Authorize button."
         };
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
@@ -53,7 +61,7 @@ builder.Services.AddOpenApi(options =>
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
             BearerFormat = "JWT",
-            Description = "Paste the JWT token from POST /api/auth/login"
+            Description = "Paste the JWT token from POST /api/auth/login (users) or POST /api/admin/auth/login (admins)"
         };
         return Task.CompletedTask;
     });
@@ -91,16 +99,16 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapOpenApi();
 app.UseSwaggerUI(options =>
 {
     options.SwaggerEndpoint("/openapi/v1.json", "Project Management API v1");
     options.RoutePrefix = "swagger";
 });
-app.UseRouting();
-
-app.UseAuthentication();
-app.UseAuthorization();
 
 app.MapStaticAssets();
 
@@ -115,6 +123,7 @@ ProjectEndpoints.MapProjectEndpoints(app);
 TaskEndpoints.MapTaskEndpoints(app);
 CommentEndpoints.MapCommentEndpoints(app);
 ActivityEndpoints.MapActivityEndpoints(app);
+AdminEndpoints.MapAdminEndpoints(app);
 
 using (var scope = app.Services.CreateScope())
 {

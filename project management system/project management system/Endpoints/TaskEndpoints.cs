@@ -65,7 +65,7 @@ namespace project_management_system.Endpoints
                 });
             }).WithName("CreateTask");
 
-            group.MapGet("/", async (AppDbContext db, string? projectId = null, string? status = null, string? priority = null, int? assignedToUserId = null, int page = 1, int pageSize = 10) =>
+            group.MapGet("/", async (AppDbContext db, string? projectId = null, string? status = null, string? priority = null, int? assignedToUserId = null, int page = 1, int pageSize = 10, string? title = null) =>
             {
                 var query = db.Tasks
                     .Where(t => !t.IsDeleted)
@@ -82,6 +82,9 @@ namespace project_management_system.Endpoints
 
                 if (assignedToUserId.HasValue)
                     query = query.Where(t => t.AssignedToUserId == assignedToUserId.Value);
+
+                if (!string.IsNullOrEmpty(title))
+                    query = query.Where(t => EF.Functions.ILike(t.Title, $"%{title}%"));
 
                 var total = await query.CountAsync();
                 var items = await query

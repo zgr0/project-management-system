@@ -7,13 +7,17 @@ namespace project_management_system.Endpoints
     {
         public static void MapActivityEndpoints(WebApplication app)
         {
-            app.MapGet("/api/activity", async (AppDbContext db, int limit = 10) =>
+            app.MapGet("/api/activity", async (AppDbContext db, int limit = 10, int? taskId = null) =>
             {
-                var comments = await db.Comments
+                var commentsQ = db.Comments
                     .Include(c => c.User)
                     .Include(c => c.Task)
                     .Include(c => c.Project)
-                    .Where(c => !c.IsDeleted)
+                    .Where(c => !c.IsDeleted);
+                if (taskId.HasValue)
+                    commentsQ = commentsQ.Where(c => c.TaskId == taskId.Value);
+
+                var comments = await commentsQ
                     .OrderByDescending(c => c.CreatedAt)
                     .Take(limit)
                     .Select(c => new
@@ -30,9 +34,14 @@ namespace project_management_system.Endpoints
                     })
                     .ToListAsync();
 
-                var histories = await db.TaskHistories
+                var historiesQ = db.TaskHistories
                     .Include(h => h.ChangedByUser)
                     .Include(h => h.Task)
+                    .AsQueryable();
+                if (taskId.HasValue)
+                    historiesQ = historiesQ.Where(h => h.TaskId == taskId.Value);
+
+                var histories = await historiesQ
                     .OrderByDescending(h => h.CreatedAt)
                     .Take(limit)
                     .Select(h => new

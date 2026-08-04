@@ -49,7 +49,7 @@ namespace project_management_system.Endpoints
                 return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Name, project.Status, project.CreatedAt });
             }).WithName("CreateProject");
 
-            group.MapGet("/", async (ClaimsPrincipal claimUser, AppDbContext db, int page = 1, int pageSize = 10, string? status = null) =>
+            group.MapGet("/", async (ClaimsPrincipal claimUser, AppDbContext db, int page = 1, int pageSize = 10, string? status = null, string? name = null) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var userRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
@@ -62,6 +62,9 @@ namespace project_management_system.Endpoints
 
                 if (!string.IsNullOrEmpty(status) && Enum.TryParse<ProjectStatus>(status, ignoreCase: true, out var parsedStatus))
                     query = query.Where(p => p.Status == parsedStatus);
+
+                if (!string.IsNullOrEmpty(name))
+                    query = query.Where(p => EF.Functions.ILike(p.Name, $"%{name}%"));
 
                 if (userRole != RoleEnum.Admin)
                 {

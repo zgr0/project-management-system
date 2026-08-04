@@ -238,8 +238,8 @@ namespace project_management_system.Data
                 new() { TaskId = tasks[1].Id, UserId = zeynep.Id, Content = "Sıralama için küçük bir düzeltme gerekiyor.",                CreatedAt = now.AddDays(-4)  },
                 new() { TaskId = tasks[2].Id, UserId = burak.Id,  Content = "Iyzico entegrasyonu %60 tamamlandı.",                        CreatedAt = now.AddDays(-3)  },
                 new() { TaskId = tasks[5].Id, UserId = murat.Id,  Content = "İlk kullanıcı görüşmeleri planlandı, 5 kişiyle yapılacak.", CreatedAt = now.AddDays(-16) },
-                new() { TaskId = tasks[7].Id, UserId = burak.Id,  Content = "Tüm kaynaklar başarıyla entegre edildi.",                   CreatedAt = now.AddDays(-45) },
-                new() { TaskId = tasks[8].Id, UserId = selin.Id,  Content = "Dashboard production'a alındı, performans iyi.",            CreatedAt = now.AddDays(-18) },
+                new() { TaskId = tasks[8].Id, UserId = burak.Id,  Content = "Tüm kaynaklar başarıyla entegre edildi.",                   CreatedAt = now.AddDays(-45) },
+                new() { TaskId = tasks[9].Id, UserId = selin.Id,  Content = "Dashboard production'a alındı, performans iyi.",            CreatedAt = now.AddDays(-18) },
                 new() { ProjectId = p1.Id,    UserId = ahmet.Id,  Content = "Sprint 2 review toplantısı Cuma saat 14:00'te.",            CreatedAt = now.AddDays(-7)  },
                 new() { ProjectId = p3.Id,    UserId = zeynep.Id, Content = "Proje başarıyla tamamlandı, ekip tebrik edildi.",           CreatedAt = now.AddDays(-5)  },
             };
@@ -271,8 +271,8 @@ namespace project_management_system.Data
                 new() { TaskId = tasks[1].Id, UserId = selin.Id,  Hours = 6,  Description = "Filtre ve sıralama",    WorkDate = now.AddDays(-20), CreatedAt = now.AddDays(-20) },
                 new() { TaskId = tasks[2].Id, UserId = burak.Id,  Hours = 8,  Description = "Sepet mantığı",         WorkDate = now.AddDays(-10), CreatedAt = now.AddDays(-10) },
                 new() { TaskId = tasks[2].Id, UserId = burak.Id,  Hours = 7,  Description = "Ödeme entegrasyonu",    WorkDate = now.AddDays(-5),  CreatedAt = now.AddDays(-5)  },
-                new() { TaskId = tasks[7].Id, UserId = burak.Id,  Hours = 8,  Description = "DB bağlantıları",       WorkDate = now.AddDays(-80), CreatedAt = now.AddDays(-80) },
-                new() { TaskId = tasks[8].Id, UserId = selin.Id,  Hours = 8,  Description = "Chart bileşenleri",     WorkDate = now.AddDays(-60), CreatedAt = now.AddDays(-60) },
+                new() { TaskId = tasks[8].Id, UserId = burak.Id,  Hours = 8,  Description = "DB bağlantıları",       WorkDate = now.AddDays(-80), CreatedAt = now.AddDays(-80) },
+                new() { TaskId = tasks[9].Id, UserId = selin.Id,  Hours = 8,  Description = "Chart bileşenleri",     WorkDate = now.AddDays(-60), CreatedAt = now.AddDays(-60) },
             };
 
             db.TaskTimeLogs.AddRange(timeLogs);

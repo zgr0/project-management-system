@@ -132,7 +132,8 @@
                     <span class="badge bg-secondary">Todo</span>
                     <span class="badge bg-light text-dark border" id="count-Todo">0</span>
                 </div>
-                    <div class="kanban-cards" id="col-Todo" ondragover="event.preventDefault()" ondrop="onDrop(event,'Todo')" style="min-height:80px"></div>
+                <div class="kanban-cards" id="col-Todo" ondragover="event.preventDefault()" ondrop="onDrop(event,'Todo')" style="min-height:80px"></div>
+                <button class="kanban-col-add" id="col-add-Todo" onclick="openAddTaskModal('Todo')">+ Add task</button>
             </div>
             <div class="kanban-col flex-shrink-0" data-status="InProgress" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
@@ -140,6 +141,7 @@
                     <span class="badge bg-light text-dark border" id="count-InProgress">0</span>
                 </div>
                 <div class="kanban-cards" id="col-InProgress" ondragover="event.preventDefault()" ondrop="onDrop(event,'InProgress')" style="min-height:80px"></div>
+                <button class="kanban-col-add" id="col-add-InProgress" onclick="openAddTaskModal('InProgress')">+ Add task</button>
             </div>
             <div class="kanban-col flex-shrink-0" data-status="InReview" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
@@ -147,6 +149,7 @@
                     <span class="badge bg-light text-dark border" id="count-InReview">0</span>
                 </div>
                 <div class="kanban-cards" id="col-InReview" ondragover="event.preventDefault()" ondrop="onDrop(event,'InReview')" style="min-height:80px"></div>
+                <button class="kanban-col-add" id="col-add-InReview" onclick="openAddTaskModal('InReview')">+ Add task</button>
             </div>
             <div class="kanban-col flex-shrink-0" data-status="Done" style="width:260px">
                 <div class="fw-semibold mb-2 d-flex align-items-center gap-2">
@@ -154,6 +157,7 @@
                     <span class="badge bg-light text-dark border" id="count-Done">0</span>
                 </div>
                 <div class="kanban-cards" id="col-Done" ondragover="event.preventDefault()" ondrop="onDrop(event,'Done')" style="min-height:80px"></div>
+                <button class="kanban-col-add" id="col-add-Done" onclick="openAddTaskModal('Done')">+ Add task</button>
             </div>
         </div>
     </div>
@@ -424,6 +428,7 @@ async function loadProject() {
 }
 
 let _projectData = null;
+let _membersMap  = {};
 
 document.getElementById('editProjectModal').addEventListener('show.bs.modal', () => {
     if (!_projectData) return;
@@ -488,6 +493,8 @@ async function loadMembers() {
     const res = await authFetch(`/api/projects/${projectId}/members`);
     if (!res.ok) return;
     const members = await res.json();
+    _membersMap = {};
+    members.forEach(m => { _membersMap[m.userId] = m.userName; });
     document.getElementById('member-count').textContent = members.length;
     if (currentUser) {
         const myMembership = members.find(m => m.userId === currentUser.id);
@@ -699,16 +706,22 @@ function buildCard(t) {
     card.className = 'card mb-2 shadow-sm kanban-card';
     card.setAttribute('draggable', 'true');
     card.dataset.taskId = t.id;
+    const isOverdue   = t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'Done';
+    const assigneeName = t.assignedToUserId ? (_membersMap[t.assignedToUserId] || null) : null;
+    const initials2   = assigneeName ? assigneeName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0,2) : '—';
     card.innerHTML = `
         <div class="card-body p-3">
             <div class="d-flex justify-content-between align-items-start mb-1">
-                <span class="fw-semibold small">${escHtml(t.title)}</span>
+                <a href="/Home/TaskDetail?id=${t.id}" class="fw-semibold small text-decoration-none" style="color:inherit">${escHtml(t.title)}</a>
                 <span class="badge bg-${priorityColors[t.priority] || 'secondary'} ms-1 flex-shrink-0" style="font-size:.65rem">${t.priority}</span>
             </div>
             ${t.description ? `<div class="text-muted small mb-2" style="font-size:.78rem;white-space:pre-wrap">${escHtml(t.description.length > 80 ? t.description.slice(0,80)+'…' : t.description)}</div>` : ''}
             <div class="d-flex justify-content-between align-items-center mt-1">
-                <span class="text-muted" style="font-size:.7rem">#${t.id}${t.dueDate ? ' · Due ' + fmtDate(t.dueDate) : ''}</span>
-                ${currentUser ? `<div class="d-flex gap-2"><button class="btn btn-link btn-sm text-primary p-0" style="font-size:.7rem" onclick="openEditTaskModal(${t.id})">Edit</button><button class="btn btn-link btn-sm text-danger p-0" style="font-size:.7rem" onclick="deleteTask(${t.id})">Delete</button></div>` : ''}
+                <span class="${isOverdue ? 'text-overdue' : 'text-muted'}" style="font-size:.7rem">#${t.id}${t.dueDate ? ' · ' + fmtDate(t.dueDate) + (isOverdue ? ' ⚠' : '') : ''}</span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="kanban-assignee${assigneeName ? '' : ' unassigned'}" title="${assigneeName || 'Unassigned'}">${initials2}</span>
+                    ${currentUser ? `<div class="d-flex gap-1"><button class="btn btn-link btn-sm text-primary p-0" style="font-size:.7rem" onclick="openEditTaskModal(${t.id})">Edit</button><button class="btn btn-link btn-sm text-danger p-0" style="font-size:.7rem" onclick="deleteTask(${t.id})">Delete</button></div>` : ''}
+                </div>
             </div>
         </div>`;
     card.addEventListener('dragstart', e => { _dragTaskId = t.id; e.dataTransfer.effectAllowed = 'move'; card.classList.add('opacity-50'); });
@@ -731,11 +744,12 @@ async function onDrop(event, status) {
     if (res.ok) { loadKanban(); } else { const d = await res.json(); showKanbanAlert('danger', d.message || 'Error updating task.'); }
 }
 
-function openAddTaskModal() {
+function openAddTaskModal(status) {
     if (!currentUser) { showKanbanAlert('danger', 'Login required.'); return; }
+    const statusMap = { Todo: 0, InProgress: 1, InReview: 2, Done: 3 };
     document.getElementById('task-title').value = '';
     document.getElementById('task-desc').value = '';
-    document.getElementById('task-status').value = '0';
+    document.getElementById('task-status').value = statusMap[status] ?? 0;
     document.getElementById('task-priority').value = '1';
     document.getElementById('task-due').value = '';
     document.getElementById('add-task-alert').className = 'alert d-none';

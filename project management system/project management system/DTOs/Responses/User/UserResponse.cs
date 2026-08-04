@@ -6,6 +6,7 @@ namespace project_management_system.DTOs.Responses.User
         string LastName,
         string Email,
         string Role,
-        string? Department
+        string? Department,
+        bool IsActive
     );
 }

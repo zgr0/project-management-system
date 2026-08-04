@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using project_management_system.Data;
 using project_management_system.Models;
 using project_management_system.DTOs.Requests.Auth;
+using project_management_system.DTOs.Requests.Admin;
 using project_management_system.DTOs.Responses.User;
 using System.Security.Claims;
 
@@ -15,7 +16,7 @@ namespace project_management_system.Endpoints
             {
                 var users = await db.Users
                     .Where(u => !u.IsDeleted)
-                    .Select(u => new UserResponse(u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department))
+                    .Select(u => new UserResponse(u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department, u.IsActive))
                     .ToListAsync();
                 return Results.Ok(users);
             }).RequireAuthorization().WithName("GetAllUsers").WithTags("Users");
@@ -46,11 +47,79 @@ namespace project_management_system.Endpoints
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
                 if (user == null)
                     return Results.NotFound(new { message = "User not found." });
+                if (newRole != RoleEnum.Admin && user.Role == RoleEnum.Admin)
+                {
+                    var adminCount = await db.Users.CountAsync(u => !u.IsDeleted && u.IsActive && u.Role == RoleEnum.Admin);
+                    if (adminCount <= 1)
+                        return Results.BadRequest(new { message = "Cannot demote the last admin." });
+                }
                 user.Role = newRole;
                 user.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"User {user.FirstName} {user.LastName} role updated to {newRole}." });
             }).RequireAuthorization().WithName("UpdateUserRole").WithTags("Users");
+            app.MapPost("/api/admin/users", async (AdminCreateUserRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                if (!await AuthHelper.IsAdmin(db, callerId))
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
+
+                if (string.IsNullOrWhiteSpace(req.FirstName) || string.IsNullOrWhiteSpace(req.LastName))
+                    return Results.BadRequest(new { message = "First and last name required." });
+                if (string.IsNullOrWhiteSpace(req.Email))
+                    return Results.BadRequest(new { message = "Email required." });
+                if (req.Password.Length < 6)
+                    return Results.BadRequest(new { message = "Password must be at least 6 characters." });
+                if (await db.Users.AnyAsync(u => u.Email == req.Email))
+                    return Results.BadRequest(new { message = "Email already exists." });
+
+                var user = new UserModel
+                {
+                    FirstName = req.FirstName,
+                    LastName = req.LastName,
+                    Email = req.Email,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
+                    Role = req.Role,
+                    Department = req.Department,
+                    CreatedAt = DateTime.UtcNow,
+                    IsActive = true,
+                    IsDeleted = false
+                };
+                db.Users.Add(user);
+                await db.SaveChangesAsync();
+                return Results.Created($"/api/users/{user.Id}",
+                    new { user.Id, user.FirstName, user.LastName, user.Email, Role = user.Role.ToString(), user.Department });
+            }).RequireAuthorization().WithName("AdminCreateUser").WithTags("Users");
+
+            app.MapPatch("/api/users/{id}/deactivate", async (int id, ClaimsPrincipal claimUser, AppDbContext db) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                if (!await AuthHelper.IsAdmin(db, callerId))
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
+                if (id == callerId)
+                    return Results.BadRequest(new { message = "Cannot deactivate your own account." });
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+                if (user == null)
+                    return Results.NotFound(new { message = "User not found." });
+                user.IsActive = false;
+                user.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = $"{user.FirstName} {user.LastName} deactivated." });
+            }).RequireAuthorization().WithName("DeactivateUser").WithTags("Users");
+
+            app.MapPatch("/api/users/{id}/activate", async (int id, ClaimsPrincipal claimUser, AppDbContext db) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                if (!await AuthHelper.IsAdmin(db, callerId))
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+                if (user == null)
+                    return Results.NotFound(new { message = "User not found." });
+                user.IsActive = true;
+                user.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = $"{user.FirstName} {user.LastName} activated." });
+            }).RequireAuthorization().WithName("ActivateUser").WithTags("Users");
         }
     }
 }

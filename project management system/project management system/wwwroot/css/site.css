@@ -69,6 +69,12 @@ small, .small { font-size: .82rem; }
     -webkit-text-fill-color: transparent;
     background-clip: text;
 }
+.navbar-brand .badge {
+    -webkit-text-fill-color: initial;
+    -webkit-background-clip: initial;
+    background-clip: initial;
+    background: none;
+}
 .navbar .nav-link {
     font-size: .875rem;
     font-weight: 500;
@@ -323,3 +329,162 @@ hr { border-color: var(--ep-border); }
 .progress-bar.bg-secondary { background-color: var(--ep-status-todo) !important; }
 .progress-bar.bg-info      { background-color: var(--ep-secondary-accent) !important; }
 .progress-bar.bg-success   { background-color: var(--ep-status-done) !important; }
+
+/* ── Dark mode ── */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ep-background:   #0F1117;
+        --ep-surface:      #1A1F2E;
+        --ep-text-primary: #DDE4EF;
+        --ep-text-muted:   #8293AF;
+        --ep-border:       #263044;
+        --ep-surface-alt:  #141820;
+        --ep-primary-muted:rgba(99,91,255,.18);
+        --bs-body-bg:      #0F1117;
+        --bs-body-color:   #DDE4EF;
+        --bs-border-color: #263044;
+        --bs-link-color:   #9491FF;
+        --bs-link-hover-color:#7B78FF;
+    }
+    .card-header            { background: linear-gradient(135deg,#1C2235 0%,#18213A 100%) !important; }
+    .table thead tr         { background: linear-gradient(135deg,#18213A 0%,#1A2245 100%) !important; }
+    .table-hover tbody tr:hover { background-color: rgba(99,91,255,.10) !important; }
+    .bg-light               { background-color: var(--ep-surface-alt) !important; }
+    .text-dark              { color: var(--ep-text-primary) !important; }
+    .list-group-item        { background-color: var(--ep-surface); border-color: var(--ep-border); color: var(--ep-text-primary); }
+    .kanban-col             { background: var(--ep-surface-alt) !important; }
+    .badge.bg-light         { background-color: #263044 !important; color: var(--ep-text-primary) !important; }
+    .btn-close              { filter: invert(1) grayscale(100%) brightness(180%); }
+    .btn-outline-secondary  { background-color: var(--ep-surface); }
+    .form-control::placeholder, .form-select option { color: var(--ep-text-muted); }
+}
+html[data-theme="dark"] {
+    --ep-background:   #0F1117;
+    --ep-surface:      #1A1F2E;
+    --ep-text-primary: #DDE4EF;
+    --ep-text-muted:   #8293AF;
+    --ep-border:       #263044;
+    --ep-surface-alt:  #141820;
+    --ep-primary-muted:rgba(99,91,255,.18);
+    --bs-body-bg:      #0F1117;
+    --bs-body-color:   #DDE4EF;
+    --bs-border-color: #263044;
+    --bs-link-color:   #9491FF;
+    --bs-link-hover-color:#7B78FF;
+}
+html[data-theme="dark"] .card-header            { background: linear-gradient(135deg,#1C2235 0%,#18213A 100%) !important; }
+html[data-theme="dark"] .table thead tr         { background: linear-gradient(135deg,#18213A 0%,#1A2245 100%) !important; }
+html[data-theme="dark"] .table-hover tbody tr:hover { background-color: rgba(99,91,255,.10) !important; }
+html[data-theme="dark"] .bg-light               { background-color: var(--ep-surface-alt) !important; }
+html[data-theme="dark"] .text-dark              { color: var(--ep-text-primary) !important; }
+html[data-theme="dark"] .list-group-item        { background-color: var(--ep-surface); border-color: var(--ep-border); color: var(--ep-text-primary); }
+html[data-theme="dark"] .kanban-col             { background: var(--ep-surface-alt) !important; }
+html[data-theme="dark"] .badge.bg-light         { background-color: #263044 !important; color: var(--ep-text-primary) !important; }
+html[data-theme="dark"] .btn-close              { filter: invert(1) grayscale(100%) brightness(180%); }
+html[data-theme="dark"] .btn-outline-secondary  { background-color: var(--ep-surface); }
+html[data-theme="light"] {
+    --ep-background:   #F9FAFB;
+    --ep-surface:      #FFFFFF;
+    --ep-text-primary: #0F172A;
+    --ep-text-muted:   #64748B;
+    --ep-border:       #E2E8F0;
+    --ep-surface-alt:  #F8FAFC;
+    --ep-primary-muted:rgba(99,91,255,.12);
+    --bs-body-bg:      #F9FAFB;
+    --bs-body-color:   #0F172A;
+    --bs-border-color: #E2E8F0;
+    --bs-link-color:   #635BFF;
+    --bs-link-hover-color:#4f46e5;
+}
+html[data-theme="light"] .card-header            { background: linear-gradient(135deg, #fafaff 0%, #f0f4ff 100%) !important; }
+html[data-theme="light"] .table thead tr         { background: linear-gradient(135deg, #f0f4ff 0%, #eef2ff 100%) !important; }
+html[data-theme="light"] .table-hover tbody tr:hover { background-color: #f5f3ff !important; }
+html[data-theme="light"] .list-group-item        { background-color: #fff; border-color: #E2E8F0; color: #0F172A; }
+html[data-theme="light"] .badge.bg-light         { background-color: #f0f4ff !important; color: #0F172A !important; }
+html[data-theme="light"] .btn-close              { filter: none; }
+html[data-theme="light"] .btn-outline-secondary  { background-color: transparent; }
+html[data-theme="light"] .bg-light               { background-color: #f8f9fa !important; }
+html[data-theme="light"] .text-dark              { color: #0F172A !important; }
+html[data-theme="light"] .kanban-col             { background: var(--ep-surface-alt) !important; }
+
+/* ── Utilities ── */
+.desc-col {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+}
+.text-overdue  { color: var(--ep-status-blocked) !important; font-weight: 600; }
+.text-due-soon { color: #F59E0B !important; font-weight: 600; }
+.table-link-row { cursor: pointer; }
+
+/* ── Dark mode toggle ── */
+.btn-theme {
+    background: none;
+    border: 1px solid var(--ep-border);
+    border-radius: 6px;
+    color: var(--ep-text-muted);
+    cursor: pointer;
+    padding: .26rem .52rem;
+    font-size: .78rem;
+    line-height: 1.5;
+    transition: border-color .15s, color .15s;
+}
+.btn-theme:hover { border-color: var(--ep-primary-accent); color: var(--ep-primary-accent); }
+
+/* ── Time budget bar ── */
+.time-budget-wrap { margin-top: .65rem; }
+.time-budget-label { font-size: .75rem; color: var(--ep-text-muted); margin-bottom: .25rem; }
+.time-budget-bar {
+    height: 5px;
+    background: var(--ep-border);
+    border-radius: 3px;
+    overflow: hidden;
+}
+.time-budget-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--ep-status-done);
+    transition: width .35s;
+}
+.time-budget-fill.warn { background: #F59E0B; }
+.time-budget-fill.over { background: var(--ep-status-blocked); }
+
+/* ── Kanban assignee avatar ── */
+.kanban-assignee {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--ep-primary-accent);
+    color: #fff;
+    font-size: .58rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: default;
+}
+.kanban-assignee.unassigned {
+    background: var(--ep-border);
+    color: var(--ep-text-muted);
+}
+
+/* ── Kanban column add button ── */
+.kanban-col-add {
+    width: 100%;
+    margin-top: .5rem;
+    background: none;
+    border: 1px dashed var(--ep-border);
+    border-radius: 6px;
+    color: var(--ep-text-muted);
+    font-size: .75rem;
+    padding: .38rem;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+}
+.kanban-col-add:hover {
+    border-color: var(--ep-primary-accent);
+    color: var(--ep-primary-accent);
+    background: var(--ep-primary-muted);
+}

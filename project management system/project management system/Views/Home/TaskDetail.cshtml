@@ -66,6 +66,15 @@
                     <span class="text-muted small">Total: <strong id="timelog-total">0h</strong></span>
                 </div>
                 <div class="card-body">
+                    <div id="time-budget-wrap" class="d-none mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <small class="text-muted">Time Budget</small>
+                            <small id="time-budget-label" class="text-muted"></small>
+                        </div>
+                        <div class="time-budget-bar">
+                            <div class="time-budget-fill" id="time-budget-fill" style="width:0%"></div>
+                        </div>
+                    </div>
                     <div id="timelogs-list" class="mb-3">
                         <div class="text-center text-muted py-2 small">No time logged yet</div>
                     </div>
@@ -94,7 +103,7 @@
             </div>
 
             <!-- Comments card -->
-            <div class="card">
+            <div class="card mb-4">
                 <div class="card-header fw-semibold">Comments <span class="badge bg-secondary" id="comment-count">0</span></div>
                 <div class="card-body">
                     <div id="comment-alert" class="alert d-none"></div>
@@ -105,6 +114,25 @@
                     <div class="text-muted small mt-1 mb-3">Posting as: <span id="comment-user-label" class="fw-semibold"></span></div>
                     <div id="comments-list">
                         <div class="text-center text-muted py-2 small">No comments yet</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- History card -->
+            <div class="card">
+                <div class="card-header fw-semibold p-0">
+                    <button class="d-flex w-100 justify-content-between align-items-center bg-transparent border-0 px-3 py-2 text-start fw-semibold"
+                            type="button" data-bs-toggle="collapse" data-bs-target="#history-collapse"
+                            onclick="loadHistoryOnce()">
+                        History
+                        <span class="text-muted small fw-normal">click to expand</span>
+                    </button>
+                </div>
+                <div class="collapse" id="history-collapse">
+                    <div class="card-body p-0">
+                        <div id="history-list" class="p-3">
+                            <div class="text-center text-muted py-2 small">Loading...</div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -386,6 +414,16 @@ async function loadTimeLogs() {
     document.getElementById('timelog-count').textContent = logs.length;
     const total = logs.reduce((s, l) => s + l.hours, 0);
     document.getElementById('timelog-total').textContent = total.toFixed(2) + 'h';
+    const est = _taskData?.estimatedHours;
+    if (est && est > 0) {
+        const pct = Math.min((total / est) * 100, 100);
+        const fill = document.getElementById('time-budget-fill');
+        fill.style.width = pct + '%';
+        fill.className = 'time-budget-fill' + (pct >= 100 ? ' over' : pct >= 80 ? ' warn' : '');
+        document.getElementById('time-budget-label').textContent =
+            `${total.toFixed(1)}h / ${est}h (${Math.round(pct)}%)`;
+        document.getElementById('time-budget-wrap').classList.remove('d-none');
+    }
     const list = document.getElementById('timelogs-list');
     if (!logs.length) {
         list.innerHTML = '<div class="text-center text-muted py-2 small">No time logged yet</div>';
@@ -506,6 +544,31 @@ function showCommentAlert(type, msg) {
     setTimeout(() => el.className = 'alert d-none', 4000);
 }
 
+/* ---------- History ---------- */
+
+let _historyLoaded = false;
+async function loadHistoryOnce() {
+    if (_historyLoaded) return;
+    _historyLoaded = true;
+    const list = document.getElementById('history-list');
+    const res = await authFetch(`/api/activity?taskId=${taskId}&limit=50`);
+    if (!res.ok) { list.innerHTML = '<div class="text-muted small p-2">Could not load history.</div>'; return; }
+    const items = await res.json();
+    if (!items.length) { list.innerHTML = '<div class="text-center text-muted py-2 small">No history yet.</div>'; return; }
+    const typeIcon = { comment: '💬', history: '📋' };
+    list.innerHTML = items.map(item => `
+        <div class="d-flex gap-2 align-items-start py-2 border-bottom">
+            <span style="font-size:.9rem;line-height:1.5;flex-shrink:0">${typeIcon[item.type] || '•'}</span>
+            <div>
+                <div class="small">
+                    <span class="fw-semibold">${escHtml(item.userName)}</span>
+                    <span class="text-muted ms-2" style="font-size:.75rem">${new Date(item.createdAt).toLocaleString()}</span>
+                </div>
+                <div class="small mt-1 text-muted">${escHtml(item.message)}</div>
+            </div>
+        </div>`).join('');
+}
+
 document.getElementById('tl-date').value = new Date().toISOString().split('T')[0];
 
 const tlLabel = document.getElementById('tl-user-label');
@@ -519,8 +582,7 @@ if (currentUser) {
     cmLabel.innerHTML = '<a href="/Home/Auth">Login to comment</a>';
 }
 
-loadTask();
-loadTimeLogs();
+loadTask().then(() => loadTimeLogs());
 loadComments();
 </script>
 }

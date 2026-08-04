@@ -60,13 +60,6 @@
                                 <label class="form-label">Password</label>
                                 <input type="password" class="form-control" id="reg-password" required />
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label mb-1">Status</label>
-                                <select class="form-select form-select-sm" id="filter-status">
-                                    <option value="ProjectManager">Project Manager</option>
-                                    <option value="TeamMember">Team Member</option>
-                                </select>
-                            </div>
                             <button type="submit" class="btn btn-success w-100">Register</button>
                         </form>
                     </div>
@@ -104,7 +97,7 @@ document.getElementById('login-form').addEventListener('submit', async e => {
             email: data.user.email,
             token: data.user.token
         }));
-        window.location.href = data.user.role === 'Admin' ? '/Admin/Panel' : '/';
+        window.location.href = '/';
     } else {
         showAlert('login-alert', 'danger', data.message);
     }
@@ -119,8 +112,7 @@ document.getElementById('register-form').addEventListener('submit', async e => {
             firstName: document.getElementById('reg-firstname').value,
             lastName: document.getElementById('reg-lastname').value,
             email: document.getElementById('reg-email').value,
-            password: document.getElementById('reg-password').value,
-            role: document.getElementById('filter-status').value
+            password: document.getElementById('reg-password').value
         })
     });
     const data = await res.json();

@@ -9,8 +9,10 @@
     <div class="card-body py-2">
         <div class="row g-2 align-items-end">
             <div class="col-md-3">
-                <label class="form-label mb-1">Project ID</label>
-                <input type="number" class="form-control form-control-sm" id="filter-project-id" placeholder="Any" />
+                <label class="form-label mb-1">Project</label>
+                <select class="form-select form-select-sm" id="filter-project-id">
+                    <option value="">All Projects</option>
+                </select>
             </div>
             <div class="col-md-3">
                 <label class="form-label mb-1">Status</label>
@@ -28,12 +30,9 @@
                     <option>High</option><option>Critical</option>
                 </select>
             </div>
-            <div class="col-auto d-flex align-items-end">
-                <div class="form-check mb-1 me-3">
-                    <input class="form-check-input" type="checkbox" id="filter-my-tasks" onchange="loadTasks()">
-                    <label class="form-check-label" for="filter-my-tasks">My Tasks</label>
-                </div>
-                <button class="btn btn-sm btn-outline-secondary" onclick="loadTasks()">Apply</button>
+            <div class="col-md-3">
+                <label class="form-label mb-1">Search</label>
+                <input type="text" class="form-control form-control-sm" id="filter-search" placeholder="Search by title…" oninput="currentTaskPage=1;loadTasks()">
             </div>
             <div class="col d-flex justify-content-end">
                 <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createTaskModal">+ New Task</button>
@@ -228,11 +227,11 @@ async function loadTasks() {
     const pid = document.getElementById('filter-project-id').value;
     const status = document.getElementById('filter-status').value;
     const priority = document.getElementById('filter-priority').value;
-    const myTasks = document.getElementById('filter-my-tasks').checked;
+    const search = document.getElementById('filter-search').value.trim();
     if (pid) url += `projectId=${pid}&`;
     if (status) url += `status=${status}&`;
     if (priority) url += `priority=${priority}&`;
-    if (myTasks && currentUser) url += `assignedToUserId=${currentUser.id}&`;
+    if (search) url += `title=${encodeURIComponent(search)}&`;
 
     const res = await authFetch(url);
     if (!res.ok) return;
@@ -248,15 +247,22 @@ async function loadTasks() {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">No tasks found</td></tr>';
         return;
     }
-    tbody.innerHTML = tasks.map(t => `
-        <tr>
+    const now = new Date();
+    tbody.innerHTML = tasks.map(t => {
+        const isOverdue = t.dueDate && new Date(t.dueDate) < now && t.status !== 'Done';
+        const dueSoon   = t.dueDate && !isOverdue && (new Date(t.dueDate) - now) < 86400000 * 2;
+        const dueCls    = isOverdue ? 'text-overdue' : (dueSoon ? 'text-due-soon' : 'text-muted');
+        const dueStr    = t.dueDate
+            ? `<span class="${dueCls}">${new Date(t.dueDate).toLocaleDateString()}${isOverdue ? ' ⚠' : ''}</span>`
+            : '<span class="text-muted">-</span>';
+        return `
+        <tr class="table-link-row" onclick="if(!event.target.closest('button,select,a'))location.href='/Home/TaskDetail?id=${t.id}'">
             <td>${t.id}</td>
             <td>
                 <a href="/Home/TaskDetail?id=${t.id}" class="fw-semibold text-decoration-none">${t.title}</a>
-                ${t.description ? `<br><small class="text-muted">${t.description}</small>` : ''}
             </td>
             <td>${t.projectId}</td>
-            <td>
+            <td onclick="event.stopPropagation()">
                 <select class="form-select form-select-sm status-select" data-task-id="${t.id}" onchange="updateStatus(this)"
                         style="min-width:110px; border-color: var(--bs-${statusColors[t.status] || 'secondary'})">
                     ${['Todo','InProgress','InReview','Done'].map(s =>
@@ -265,11 +271,12 @@ async function loadTasks() {
                 </select>
             </td>
             <td>${badge(t.priority)}</td>
-            <td>${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '<span class="text-muted">-</span>'}</td>
+            <td>${dueStr}</td>
             <td>${t.estimatedHours != null ? t.estimatedHours + 'h' : '<span class="text-muted">-</span>'}</td>
             <td>${new Date(t.createdAt).toLocaleDateString()}</td>
-            <td class="text-nowrap">${currentUser ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTask(${t.id})">Edit</button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
-        </tr>`).join('');
+            <td class="text-nowrap" onclick="event.stopPropagation()">${currentUser ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTask(${t.id})">Edit</button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask(${t.id}, '${t.title.replace(/'/g, "\\'")}')">Delete</button>` : ''}</td>
+        </tr>`;
+    }).join('');
 }
 
 function changeTaskPage(delta) {
@@ -439,8 +446,18 @@ async function saveEditTask() {
     }
 }
 
-['filter-project-id','filter-status','filter-priority','filter-my-tasks'].forEach(id => {
-    document.getElementById(id).addEventListener('change', () => { currentTaskPage = 1; });
+async function loadProjectFilter() {
+    const res = await authFetch('/api/projects?pageSize=200');
+    if (!res.ok) return;
+    const data = await res.json();
+    const sel = document.getElementById('filter-project-id');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All Projects</option>' +
+        (data.items || []).map(p => `<option value="${p.id}" ${p.id == cur ? 'selected' : ''}>${p.name}</option>`).join('');
+}
+
+['filter-project-id','filter-status','filter-priority'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => { currentTaskPage = 1; loadTasks(); });
 });
 
 document.getElementById('createTaskModal').addEventListener('show.bs.modal', () => {
@@ -448,6 +465,7 @@ document.getElementById('createTaskModal').addEventListener('show.bs.modal', () 
     loadUsersSelect();
 });
 
+loadProjectFilter();
 loadTasks();
 </script>
 }

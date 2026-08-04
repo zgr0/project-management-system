@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Project Manager</title>
+    <script>(function(){var t=localStorage.getItem('ep-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();</script>
     <script type="importmap"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,6 +34,7 @@
                             <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Tasks">Tasks</a>
                         </li>
                     </ul>
+                    <button id="theme-toggle" class="btn-theme me-2" aria-label="Toggle dark mode" title="Toggle dark mode">🌙</button>
                     <ul class="navbar-nav ms-auto" id="nav-auth">
                         <li class="nav-item d-none" id="nav-user-item">
                             <span class="nav-link text-warning fw-semibold" id="nav-username"></span>
@@ -224,6 +226,36 @@
         el.className = `alert alert-${type}`;
         el.textContent = msg;
     }
+
+    // Active nav link
+    (function() {
+        const path = window.location.pathname.toLowerCase();
+        document.querySelectorAll('.navbar-nav a.nav-link[href]').forEach(function(a) {
+            const href = a.getAttribute('href').toLowerCase();
+            if (!href) return;
+            const active = href === '/'
+                ? (path === '/' || path === '/home/index')
+                : (path === href || (href.length > 1 && path.startsWith(href)));
+            if (active) a.classList.add('active');
+        });
+    })();
+
+    // Dark mode toggle
+    (function() {
+        const btn = document.getElementById('theme-toggle');
+        function currentIsDark() {
+            const t = document.documentElement.getAttribute('data-theme');
+            return t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        }
+        function updateIcon() { btn.textContent = currentIsDark() ? '☀' : '🌙'; }
+        updateIcon();
+        btn.addEventListener('click', function() {
+            const next = currentIsDark() ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('ep-theme', next);
+            updateIcon();
+        });
+    })();
     </script>
 </body>
 </html>
