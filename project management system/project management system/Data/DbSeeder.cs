@@ -7,7 +7,22 @@ namespace project_management_system.Data
     {
         public static async Task SeedAsync(AppDbContext db)
         {
-            if (await db.Users.AnyAsync()) return;
+            // Always ensure viewer demo account exists (idempotent)
+            if (!await db.Users.AnyAsync(u => u.Email == "viewer@demo.com"))
+            {
+                db.Users.Add(new UserModel
+                {
+                    FirstName = "Viewer", LastName = "User",
+                    Email = "viewer@demo.com",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
+                    Role = RoleEnum.Viewer, Department = "Misafir",
+                    CreatedAt = DateTime.UtcNow, IsActive = true
+                });
+                await db.SaveChangesAsync();
+            }
+
+            // Full seed only on empty DB (ignore viewer-only state)
+            if (await db.Users.AnyAsync(u => u.Email != "viewer@demo.com")) return;
 
             var now = DateTime.UtcNow;
 
@@ -67,6 +82,7 @@ namespace project_management_system.Data
             var burak = users[3];
             var selin = users[4];
             var murat = users[5];
+            var viewer = await db.Users.FirstAsync(u => u.Email == "viewer@demo.com");
 
             // --- Projects ---
             var projects = new List<ProjectModel>
@@ -118,11 +134,15 @@ namespace project_management_system.Data
                 // P2
                 new() { ProjectId = p2.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-20), IsActive = true },
                 new() { ProjectId = p2.Id, UserId = murat.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-18), IsActive = true },
-                new() { ProjectId = p2.Id, UserId = selin.Id,  Role = ProjectMemberRole.Viewer, JoinedAt = now.AddDays(-15), IsActive = true },
+                new() { ProjectId = p2.Id, UserId = selin.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-15), IsActive = true },
                 // P3
                 new() { ProjectId = p3.Id, UserId = ahmet.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-90), IsActive = true },
                 new() { ProjectId = p3.Id, UserId = burak.Id,  Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-88), IsActive = true },
                 new() { ProjectId = p3.Id, UserId = zeynep.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-85), IsActive = true },
+                // Viewer — member of all projects (read-only by global role)
+                new() { ProjectId = p1.Id, UserId = viewer.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-60), IsActive = true },
+                new() { ProjectId = p2.Id, UserId = viewer.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-20), IsActive = true },
+                new() { ProjectId = p3.Id, UserId = viewer.Id, Role = ProjectMemberRole.Member, JoinedAt = now.AddDays(-90), IsActive = true },
             };
 
             db.ProjectMembers.AddRange(members);

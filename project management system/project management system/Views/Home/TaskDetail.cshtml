@@ -122,8 +122,7 @@
             <div class="card">
                 <div class="card-header fw-semibold p-0">
                     <button class="d-flex w-100 justify-content-between align-items-center bg-transparent border-0 px-3 py-2 text-start fw-semibold"
-                            type="button" data-bs-toggle="collapse" data-bs-target="#history-collapse"
-                            onclick="loadHistoryOnce()">
+                            type="button" data-bs-toggle="collapse" data-bs-target="#history-collapse">
                         History
                         <span class="text-muted small fw-normal">click to expand</span>
                     </button>
@@ -402,6 +401,8 @@ async function updateTaskStatus() {
             document.getElementById('ts-completed-row').classList.remove('d-none');
             document.getElementById('ts-completed').textContent = new Date().toLocaleString();
         }
+        const historyCollapse = document.getElementById('history-collapse');
+        if (historyCollapse.classList.contains('show')) loadHistory();
     }
 }
 
@@ -546,11 +547,9 @@ function showCommentAlert(type, msg) {
 
 /* ---------- History ---------- */
 
-let _historyLoaded = false;
-async function loadHistoryOnce() {
-    if (_historyLoaded) return;
-    _historyLoaded = true;
+async function loadHistory() {
     const list = document.getElementById('history-list');
+    list.innerHTML = '<div class="text-center text-muted py-2 small">Loading...</div>';
     const res = await authFetch(`/api/activity?taskId=${taskId}&limit=50`);
     if (!res.ok) { list.innerHTML = '<div class="text-muted small p-2">Could not load history.</div>'; return; }
     const items = await res.json();
@@ -568,6 +567,8 @@ async function loadHistoryOnce() {
             </div>
         </div>`).join('');
 }
+
+document.getElementById('history-collapse').addEventListener('show.bs.collapse', loadHistory);
 
 document.getElementById('tl-date').value = new Date().toISOString().split('T')[0];
 

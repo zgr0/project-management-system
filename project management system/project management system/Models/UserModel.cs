@@ -7,6 +7,7 @@ namespace project_management_system.Models
         Admin,
         ProjectManager,
         TeamMember,
+        Viewer,
     }
     public class UserModel
     {

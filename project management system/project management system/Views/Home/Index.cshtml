@@ -2,54 +2,51 @@
     ViewData["Title"] = "Dashboard";
 }
 
+<!-- Overdue alert: shown only when overdue tasks exist -->
+<div id="overdue-alert" class="alert alert-danger d-none mb-3 d-flex align-items-center gap-2 flex-wrap" role="alert">
+    <strong class="text-nowrap">&#9888; Overdue:</strong>
+    <span id="overdue-alert-body" class="flex-grow-1"></span>
+    <button type="button" class="btn-close ms-auto flex-shrink-0" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+
 <h2 class="mb-4">Dashboard</h2>
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-3">
     <!-- Task Status Breakdown -->
-    <div class="col-md-6">
-        <div class="card h-100">
-            <div class="card-header fw-semibold">Task Status Breakdown</div>
-            <div class="card-body" id="task-stats-body">
-                <div class="text-center text-muted py-3">Loading...</div>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>Task Status Breakdown</span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#dashNewProjectModal">+ New Project</button>
+                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#dashNewTaskModal">+ New Task</button>
+                </div>
             </div>
-        </div>
-    </div>
-
-    <!-- Recent Activity Feed -->
-    <div class="col-md-6">
-        <div class="card h-100">
-            <div class="card-header fw-semibold">Recent Activity</div>
-            <div class="card-body p-0" style="max-height:260px;overflow-y:auto" id="activity-body">
+            <div class="card-body" id="task-stats-body">
                 <div class="text-center text-muted py-3">Loading...</div>
             </div>
         </div>
     </div>
 </div>
 
+<!-- Upcoming Deadlines + Recent Activity -->
 <div class="row g-3">
     <div class="col-md-6">
-        <div class="card">
-            <div class="card-header fw-semibold">Recent Projects</div>
-            <div class="card-body p-0">
-                <table class="table table-sm mb-0">
-                    <thead><tr><th>Name</th><th>Status</th><th>Created</th></tr></thead>
-                    <tbody id="recent-projects-body">
-                        <tr><td colspan="3" class="text-center text-muted py-3">Loading...</td></tr>
-                    </tbody>
-                </table>
+        <div class="card h-100">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>Upcoming Deadlines</span>
+                <small class="text-muted fw-normal">next 7 days</small>
+            </div>
+            <div class="card-body p-0" id="upcoming-body">
+                <div class="text-center text-muted py-3">Loading...</div>
             </div>
         </div>
     </div>
     <div class="col-md-6">
-        <div class="card">
-            <div class="card-header fw-semibold">Recent Tasks</div>
-            <div class="card-body p-0">
-                <table class="table table-sm mb-0">
-                    <thead><tr><th>Title</th><th>Status</th><th>Priority</th></tr></thead>
-                    <tbody id="recent-tasks-body">
-                        <tr><td colspan="3" class="text-center text-muted py-3">Loading...</td></tr>
-                    </tbody>
-                </table>
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Recent Activity</div>
+            <div class="card-body p-0" style="max-height:320px;overflow-y:auto" id="activity-body">
+                <div class="text-center text-muted py-3">Loading...</div>
             </div>
         </div>
     </div>
@@ -70,6 +67,12 @@ function badge(val) {
     return `<span class="badge bg-${cls} ${text}">${val}</span>`;
 }
 
+function priorityBadge(val) {
+    const cls = statusColors[val] || 'secondary';
+    const text = (cls === 'warning' || cls === 'light') ? 'text-dark' : '';
+    return `<span class="badge bg-${cls} bg-opacity-75 ${text}" style="font-size:.7rem">${val}</span>`;
+}
+
 function timeAgo(dateStr) {
     const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000);
     if (diff < 60) return `${diff}s ago`;
@@ -78,28 +81,43 @@ function timeAgo(dateStr) {
     return `${Math.floor(diff/86400)}d ago`;
 }
 
+// Returns { text, cls } for a due-date string relative to today.
+function dueDateLabel(dateStr) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const due = new Date(dateStr); due.setHours(0, 0, 0, 0);
+    const diff = Math.round((due - today) / 86400000);
+    if (diff < 0)  return { text: `${Math.abs(diff)}d overdue`, cls: 'text-danger fw-semibold' };
+    if (diff === 0) return { text: 'due today',  cls: 'text-warning fw-semibold' };
+    if (diff === 1) return { text: 'tomorrow',   cls: 'text-muted' };
+    return { text: `${diff}d`, cls: 'text-muted' };
+}
+
 async function loadDashboard() {
-    const [projectsRes, tasksRes, statsRes, activityRes] = await Promise.all([
-        authFetch('/api/projects?pageSize=5'),
-        authFetch('/api/tasks?pageSize=5'),
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const next7  = new Date(today); next7.setDate(next7.getDate() + 7);
+
+    // Fetch all in parallel. broadTasksRes replaces the old pageSize=5 tasks call
+    // and also powers overdue + upcoming — one fewer round-trip.
+    const [statsRes, activityRes, broadTasksRes] = await Promise.all([
         authFetch('/api/tasks/stats'),
-        authFetch('/api/activity?limit=10')
+        authFetch('/api/activity?limit=10'),
+        authFetch('/api/tasks?pageSize=100'),
     ]);
 
-    // Task Status Breakdown
+    // ── Task Status Breakdown ─────────────────────────────────────────────────
     if (statsRes.ok) {
         const s = await statsRes.json();
         const total = s.todo + s.inProgress + s.inReview + s.done;
         const items = [
-            { label: 'Todo',       count: s.todo,       color: 'secondary' },
-            { label: 'In Progress',count: s.inProgress, color: 'info'      },
-            { label: 'In Review',  count: s.inReview,   color: 'warning'   },
-            { label: 'Done',       count: s.done,       color: 'success'   },
+            { label: 'Todo',        count: s.todo,       color: 'secondary' },
+            { label: 'In Progress', count: s.inProgress, color: 'info'      },
+            { label: 'In Review',   count: s.inReview,   color: 'warning'   },
+            { label: 'Done',        count: s.done,       color: 'success'   },
         ];
         document.getElementById('task-stats-body').innerHTML = `
             <div class="row g-3 mb-3">
                 ${items.map(i => `
-                <div class="col-6">
+                <div class="col-6 col-md-3">
                     <div class="border rounded-3 p-3 text-center">
                         <div class="fs-2 fw-bold text-${i.color === 'warning' ? 'warning' : i.color}">${i.count}</div>
                         <div class="small text-muted mt-1">${i.label}</div>
@@ -117,7 +135,58 @@ async function loadDashboard() {
             </div>`;
     }
 
-    // Activity Feed
+    // ── Broad task set: overdue + upcoming + recent ───────────────────────────
+    let allTasks = [];
+    if (broadTasksRes.ok) {
+        const data = await broadTasksRes.json();
+        allTasks = data.items || [];
+    }
+
+    // Overdue alert
+    const overdue = allTasks.filter(t =>
+        t.dueDate && new Date(t.dueDate) < today && t.status !== 'Done'
+    );
+    if (overdue.length > 0) {
+        const shown = overdue.slice(0, 3);
+        const extra = overdue.length - shown.length;
+        const links = shown.map(t =>
+            `<a href="/Home/TaskDetail?id=${t.id}" class="alert-link text-decoration-none fw-semibold">${t.title}</a>`
+        ).join(' &middot; ');
+        document.getElementById('overdue-alert-body').innerHTML =
+            links +
+            (extra > 0 ? ` <span>+${extra} more</span>` : '') +
+            ` &mdash; ${overdue.length} task${overdue.length > 1 ? 's' : ''} past due`;
+        document.getElementById('overdue-alert').classList.remove('d-none');
+    }
+
+    // Upcoming deadlines (next 7 days, not done)
+    const upcoming = allTasks
+        .filter(t => t.dueDate
+            && new Date(t.dueDate) >= today
+            && new Date(t.dueDate) <= next7
+            && t.status !== 'Done')
+        .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
+
+    const upcomingEl = document.getElementById('upcoming-body');
+    if (!upcoming.length) {
+        upcomingEl.innerHTML = '<div class="text-center text-muted py-3 small">No deadlines in the next 7 days</div>';
+    } else {
+        upcomingEl.innerHTML = `<table class="table table-sm mb-0">
+            <thead><tr><th>Task</th><th>Priority</th><th>Due</th></tr></thead>
+            <tbody>${upcoming.slice(0, 8).map(t => {
+                const dl = dueDateLabel(t.dueDate);
+                return `<tr>
+                    <td style="max-width:0;width:55%">
+                        <a href="/Home/TaskDetail?id=${t.id}" class="fw-semibold text-decoration-none d-block text-truncate">${t.title}</a>
+                    </td>
+                    <td>${priorityBadge(t.priority)}</td>
+                    <td class="${dl.cls} text-nowrap small">${dl.text}</td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table>`;
+    }
+
+    // ── Activity Feed ─────────────────────────────────────────────────────────
     if (activityRes.ok) {
         const items = await activityRes.json();
         const el = document.getElementById('activity-body');
@@ -148,35 +217,147 @@ async function loadDashboard() {
         }
     }
 
-    // Recent Projects
-    if (projectsRes.ok) {
-        const data = await projectsRes.json();
-        const tbody = document.getElementById('recent-projects-body');
-        tbody.innerHTML = data.items?.length
-            ? data.items.map(p => `
-                <tr>
-                    <td><a href="/Home/ProjectDetail?id=${p.id}" class="fw-semibold text-decoration-none">${p.name}</a></td>
-                    <td>${badge(p.status)}</td>
-                    <td>${new Date(p.createdAt).toLocaleDateString()}</td>
-                </tr>`).join('')
-            : '<tr><td colspan="3" class="text-center text-muted">No projects yet</td></tr>';
-    }
-
-    // Recent Tasks
-    if (tasksRes.ok) {
-        const data = await tasksRes.json();
-        const tbody = document.getElementById('recent-tasks-body');
-        tbody.innerHTML = data.items?.length
-            ? data.items.map(t => `
-                <tr>
-                    <td><a href="/Home/TaskDetail?id=${t.id}" class="fw-semibold text-decoration-none">${t.title}</a></td>
-                    <td>${badge(t.status)}</td>
-                    <td>${badge(t.priority)}</td>
-                </tr>`).join('')
-            : '<tr><td colspan="3" class="text-center text-muted">No tasks yet</td></tr>';
-    }
 }
 
 loadDashboard();
+
+// ── Quick-create modals ──────────────────────────────────────────────────────
+async function dashLoadUsers(selectId) {
+    const res = await authFetch('/api/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    document.getElementById(selectId).innerHTML =
+        '<option value="">Select user...</option>' +
+        users.map(u => `<option value="${u.id}">${u.firstName} ${u.lastName}</option>`).join('');
+}
+
+async function dashLoadProjects(selectId) {
+    const res = await authFetch('/api/projects?pageSize=100');
+    if (!res.ok) return;
+    const data = await res.json();
+    document.getElementById(selectId).innerHTML =
+        '<option value="">Select project...</option>' +
+        (data.items || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+}
+
+document.getElementById('dashNewProjectModal').addEventListener('show.bs.modal', () => {
+    document.getElementById('dp-name').value = '';
+    document.getElementById('dp-start').value = '';
+    document.getElementById('dp-alert').className = 'alert d-none';
+    dashLoadUsers('dp-owner');
+});
+
+document.getElementById('dashNewTaskModal').addEventListener('show.bs.modal', () => {
+    document.getElementById('dt-title').value = '';
+    document.getElementById('dt-alert').className = 'alert d-none';
+    dashLoadProjects('dt-project');
+});
+
+async function dashCreateProject() {
+    const name = document.getElementById('dp-name').value.trim();
+    const startDate = document.getElementById('dp-start').value;
+    const ownerId = parseInt(document.getElementById('dp-owner').value);
+    if (!name || !startDate || !ownerId) {
+        showDashAlert('dp-alert', 'warning', 'Name, start date and owner are required.');
+        return;
+    }
+    const res = await authFetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, startDate: new Date(startDate).toISOString(), status: 1, ownerId })
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('dashNewProjectModal')).hide();
+        loadDashboard();
+    } else {
+        showDashAlert('dp-alert', 'danger', data.message || 'Error creating project.');
+    }
+}
+
+async function dashCreateTask() {
+    const title = document.getElementById('dt-title').value.trim();
+    const projectId = parseInt(document.getElementById('dt-project').value);
+    if (!title || !projectId) {
+        showDashAlert('dt-alert', 'warning', 'Title and project are required.');
+        return;
+    }
+    const res = await authFetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, projectId, status: 0, priority: 1 })
+    });
+    const data = await res.json();
+    if (res.ok || res.status === 201) {
+        bootstrap.Modal.getInstance(document.getElementById('dashNewTaskModal')).hide();
+        loadDashboard();
+    } else {
+        showDashAlert('dt-alert', 'danger', data.message || 'Error creating task.');
+    }
+}
+
+function showDashAlert(id, type, msg) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type}`;
+    el.textContent = msg;
+}
 </script>
 }
+
+<!-- New Project Modal -->
+<div class="modal fade" id="dashNewProjectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">New Project</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="dp-alert" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Name *</label>
+                    <input type="text" class="form-control" id="dp-name" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Start Date *</label>
+                    <input type="date" class="form-control" id="dp-start" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Owner *</label>
+                    <select class="form-select" id="dp-owner"><option value="">Loading...</option></select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="dashCreateProject()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- New Task Modal -->
+<div class="modal fade" id="dashNewTaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">New Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="dt-alert" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Title *</label>
+                    <input type="text" class="form-control" id="dt-title" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Project *</label>
+                    <select class="form-select" id="dt-project"><option value="">Loading...</option></select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="dashCreateTask()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>

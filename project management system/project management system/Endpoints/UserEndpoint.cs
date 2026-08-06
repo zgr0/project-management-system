@@ -27,8 +27,8 @@ namespace project_management_system.Endpoints
                 bool isAdmin = await AuthHelper.IsAdmin(db, callerId);
                 if (!isAdmin)
                     return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
-                if (req.NewPassword.Length < 6)
-                    return Results.BadRequest(new { message = "Password must be at least 6 characters." });
+                if (req.NewPassword.Length < 8)
+                    return Results.BadRequest(new { message = "Password must be at least 8 characters." });
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
                 if (user == null)
                     return Results.NotFound(new { message = "User not found." });
@@ -68,8 +68,8 @@ namespace project_management_system.Endpoints
                     return Results.BadRequest(new { message = "First and last name required." });
                 if (string.IsNullOrWhiteSpace(req.Email))
                     return Results.BadRequest(new { message = "Email required." });
-                if (req.Password.Length < 6)
-                    return Results.BadRequest(new { message = "Password must be at least 6 characters." });
+                if (req.Password.Length < 8)
+                    return Results.BadRequest(new { message = "Password must be at least 8 characters." });
                 if (await db.Users.AnyAsync(u => u.Email == req.Email))
                     return Results.BadRequest(new { message = "Email already exists." });
 

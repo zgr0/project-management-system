@@ -53,7 +53,7 @@ namespace project_management_system.Endpoints
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var userRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
-                if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager && userRole != RoleEnum.TeamMember)
+                if (userRole != RoleEnum.Admin && userRole != RoleEnum.ProjectManager && userRole != RoleEnum.TeamMember && userRole != RoleEnum.Viewer)
                     return Results.Forbid();
 
                 var query = db.Projects
@@ -170,9 +170,8 @@ namespace project_management_system.Endpoints
                 if (!authorized)
                     return Results.Json(new { message = "Access denied. Must be a project member or owner to comment." }, statusCode: 403);
 
-                bool isViewer = await db.ProjectMembers
-                    .AnyAsync(m => m.ProjectId == id && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
-                if (isViewer)
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
                     return Results.Json(new { message = "Access denied. Viewers are not allowed to comment." }, statusCode: 403);
 
                 var comment = new CommentModel

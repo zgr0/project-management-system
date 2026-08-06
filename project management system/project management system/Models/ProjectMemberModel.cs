@@ -15,6 +15,5 @@ namespace project_management_system.Models
     public enum ProjectMemberRole
     {
         Member,
-        Viewer,
     }
 }

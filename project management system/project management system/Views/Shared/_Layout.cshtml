@@ -34,10 +34,15 @@
                             <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Tasks">Tasks</a>
                         </li>
                     </ul>
-                    <button id="theme-toggle" class="btn-theme me-2" aria-label="Toggle dark mode" title="Toggle dark mode">🌙</button>
                     <ul class="navbar-nav ms-auto" id="nav-auth">
                         <li class="nav-item d-none" id="nav-user-item">
-                            <span class="nav-link text-warning fw-semibold" id="nav-username"></span>
+                            <span class="nav-link d-flex align-items-center gap-2 pe-1">
+                                <span class="nav-avatar" id="nav-avatar"></span>
+                                <span class="d-flex flex-column lh-1">
+                                    <span id="nav-username" class="fw-semibold"></span>
+                                    <span id="nav-role-text" class="nav-role-text"></span>
+                                </span>
+                            </span>
                         </li>
                         <li class="nav-item d-none" id="nav-changepw-item">
                             <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#changePasswordModal">Change Password</a>
@@ -49,6 +54,7 @@
                             <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Auth">Login / Register</a>
                         </li>
                     </ul>
+                    <button id="theme-toggle" class="btn-theme ms-2" aria-label="Toggle dark mode" title="Toggle dark mode">🌙</button>
                 </div>
             </div>
         </nav>
@@ -133,8 +139,13 @@
         }
         if (user) {
             document.getElementById('nav-username').textContent = user.firstName + ' ' + user.lastName;
+            const initials = ((user.firstName || ' ')[0] + (user.lastName || ' ')[0]).toUpperCase();
+            const avatarEl = document.getElementById('nav-avatar');
+            avatarEl.textContent = initials;
+            avatarEl.className = 'nav-avatar nav-avatar--' + (user.role === 'Admin' ? 'admin' : user.role === 'ProjectManager' ? 'pm' : 'tm');
+            document.getElementById('nav-role-text').textContent = user.role === 'ProjectManager' ? 'Project Manager' : user.role;
             document.getElementById('nav-user-item').classList.remove('d-none');
-            document.getElementById('nav-changepw-item').classList.remove('d-none');
+            if (user.role === 'Admin') document.getElementById('nav-changepw-item').classList.remove('d-none');
             document.getElementById('nav-logout-item').classList.remove('d-none');
             document.getElementById('nav-login-item').classList.add('d-none');
         } else {

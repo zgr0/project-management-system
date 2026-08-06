@@ -147,10 +147,9 @@ namespace project_management_system.Endpoints
                 if (task == null)
                     return Results.NotFound(new { message = "Task not found." });
 
-                bool isViewer = await db.ProjectMembers
-                    .AnyAsync(m => m.ProjectId == task.ProjectId && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
-                if (isViewer)
-                    return Results.Json(new { message = "Access denied. Viewers are not allowed to update task status." }, statusCode: 403);
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to update tasks." }, statusCode: 403);
 
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, callerId)
                                   || await AuthHelper.IsAdmin(db, callerId);
@@ -163,6 +162,8 @@ namespace project_management_system.Endpoints
                     if (!assigneeExists)
                         return Results.BadRequest(new { message = "Assigned user not found." });
                 }
+
+                var prevStatus = task.Status;
 
                 task.Title = req.Title;
                 task.Description = req.Description;
@@ -177,6 +178,20 @@ namespace project_management_system.Endpoints
                 else if (req.Status != ModelTaskStatus.Done)
                     task.CompletedAt = null;
 
+                if (prevStatus != req.Status)
+                {
+                    db.TaskHistories.Add(new TaskHistoriesModel
+                    {
+                        TaskId = task.Id,
+                        ChangedByUserId = callerId,
+                        ChangeType = TaskChangeType.StatusChanged,
+                        OldValue = prevStatus.ToString(),
+                        NewValue = req.Status.ToString(),
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await SyncProjectStatus(task.ProjectId, task.Id, req.Status, db);
                 await db.SaveChangesAsync();
                 return Results.Ok(new { task.Id, task.Title, Status = task.Status.ToString(), Priority = task.Priority.ToString(), task.UpdatedAt });
             }).WithName("UpdateTask");
@@ -201,9 +216,8 @@ namespace project_management_system.Endpoints
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null) return Results.NotFound(new { message = "Task not found." });
 
-                bool isViewer = await db.ProjectMembers
-                    .AnyAsync(m => m.ProjectId == task.ProjectId && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
-                if (isViewer)
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
                     return Results.Json(new { message = "Access denied. Viewers are not allowed to comment." }, statusCode: 403);
 
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, callerId);
@@ -244,9 +258,8 @@ namespace project_management_system.Endpoints
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null) return Results.NotFound(new { message = "Task not found." });
 
-                bool isViewer = await db.ProjectMembers
-                    .AnyAsync(m => m.ProjectId == task.ProjectId && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
-                if (isViewer)
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
                     return Results.Json(new { message = "Access denied. Viewers are not allowed to time log." }, statusCode: 403);
 
                 bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, callerId);
@@ -279,16 +292,26 @@ namespace project_management_system.Endpoints
                 if (task == null)
                     return Results.NotFound(new { message = "Görev bulunamadı." });
 
-                bool isViewer = await db.ProjectMembers
-                    .AnyAsync(m => m.ProjectId == task.ProjectId && m.UserId == callerId && m.IsActive && m.Role == ProjectMemberRole.Viewer);
-                if (isViewer)
-                    return Results.Json(new { message = "Access denied. Viewers are not allowed to update task status." }, statusCode: 403);
-
+                var oldStatus = task.Status;
                 task.Status = request.Status;
                 task.UpdatedAt = DateTime.UtcNow;
                 if (request.Status == ModelTaskStatus.Done)
                     task.CompletedAt = DateTime.UtcNow;
 
+                if (oldStatus != request.Status)
+                {
+                    db.TaskHistories.Add(new TaskHistoriesModel
+                    {
+                        TaskId = task.Id,
+                        ChangedByUserId = callerId,
+                        ChangeType = TaskChangeType.StatusChanged,
+                        OldValue = oldStatus.ToString(),
+                        NewValue = request.Status.ToString(),
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await SyncProjectStatus(task.ProjectId, task.Id, request.Status, db);
                 await db.SaveChangesAsync();
                 return Results.Ok(new { task.Id, Status = task.Status.ToString(), task.UpdatedAt });
             }).WithName("UpdateTaskStatus");
@@ -296,6 +319,10 @@ namespace project_management_system.Endpoints
             group.MapDelete("/{id}", async (int id, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to delete tasks." }, statusCode: 403);
+
                 var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
                 if (task == null)
                     return Results.NotFound(new { message = "Task not found." });
@@ -310,6 +337,36 @@ namespace project_management_system.Endpoints
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = "Task deleted." });
             }).WithName("DeleteTask");
+        }
+
+        private static async System.Threading.Tasks.Task SyncProjectStatus(
+            int projectId, int changedTaskId, ModelTaskStatus newStatus, AppDbContext db)
+        {
+            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && !p.IsDeleted);
+            if (project == null) return;
+
+            // Query all other tasks from DB; substitute the changed task's new in-memory status
+            var otherStatuses = await db.Tasks
+                .Where(t => t.ProjectId == projectId && !t.IsDeleted && t.Id != changedTaskId)
+                .Select(t => t.Status)
+                .ToListAsync();
+
+            otherStatuses.Add(newStatus);
+
+            if (!otherStatuses.Any()) return;
+
+            var allDone = otherStatuses.All(s => s == ModelTaskStatus.Done);
+
+            if (allDone && project.Status != ProjectStatus.Completed)
+            {
+                project.Status = ProjectStatus.Completed;
+                project.UpdatedAt = DateTime.UtcNow;
+            }
+            else if (!allDone && project.Status == ProjectStatus.Completed)
+            {
+                project.Status = ProjectStatus.Active;
+                project.UpdatedAt = DateTime.UtcNow;
+            }
         }
     }
 }

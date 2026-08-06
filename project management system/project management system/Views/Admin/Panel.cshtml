@@ -139,6 +139,7 @@
                         <option value="Admin">Admin</option>
                         <option value="ProjectManager">Project Manager</option>
                         <option value="TeamMember">Team Member</option>
+                        <option value="Viewer">Viewer</option>
                     </select>
                     <select class="form-select form-select-sm w-auto" id="status-filter" onchange="filterUsers()">
                         <option value="">All Status</option>
@@ -223,6 +224,7 @@
                     <option value="Admin">Admin</option>
                     <option value="ProjectManager">Project Manager</option>
                     <option value="TeamMember">Team Member</option>
+                    <option value="Viewer">Viewer</option>
                 </select>
             </div>
             <div class="modal-footer">
@@ -279,14 +281,15 @@
                         <input type="email" class="form-control" id="create-email" />
                     </div>
                     <div class="col-12">
-                        <label class="form-label">Password * <span class="text-muted small">(min 6 chars)</span></label>
-                        <input type="password" class="form-control" id="create-password" autocomplete="new-password" />
+                        <label class="form-label">Password * <span class="text-muted small">(min 8 chars)</span></label>
+                        <input type="password" class="form-control" id="create-password" autocomplete="new-password" minlength="8" />
                     </div>
                     <div class="col-6">
                         <label class="form-label">Role *</label>
                         <select class="form-select" id="create-role">
                             <option value="TeamMember">Team Member</option>
                             <option value="ProjectManager">Project Manager</option>
+                            <option value="Viewer">Viewer</option>
                             <option value="Admin">Admin</option>
                         </select>
                     </div>
@@ -332,7 +335,7 @@ let allUsers = [];
 let selectedUserId = null;
 let deactivateAction = null; // 'deactivate' or 'activate'
 
-const roleColors = { Admin: 'danger', ProjectManager: 'success', TeamMember: 'info' };
+const roleColors = { Admin: 'danger', ProjectManager: 'success', TeamMember: 'info', Viewer: 'secondary' };
 const roleBadge = r => `<span class="badge bg-${roleColors[r] || 'secondary'}">${r === 'ProjectManager' ? 'PM' : r}</span>`;
 const statusBadge = active => active
     ? `<span class="status-dot active"></span><span class="text-success small">Active</span>`
@@ -545,6 +548,7 @@ function openPwModal(userId, name) {
 async function savePassword() {
     const newPassword = document.getElementById('pw-new').value;
     if (!newPassword) { showModalAlert('pw-alert', 'warning', 'Password required.'); return; }
+    if (newPassword.length < 8) { showModalAlert('pw-alert', 'warning', 'Password must be at least 8 characters.'); return; }
     const res = await authFetch(`/api/users/${selectedUserId}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -579,6 +583,10 @@ async function createUser() {
     };
     if (!body.firstName || !body.lastName || !body.email || !body.password) {
         showModalAlert('create-alert', 'warning', 'All required fields must be filled.');
+        return;
+    }
+    if (body.password.length < 8) {
+        showModalAlert('create-alert', 'warning', 'Password must be at least 8 characters.');
         return;
     }
     const res = await authFetch('/api/admin/users', {

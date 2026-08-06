@@ -18,6 +18,8 @@ namespace project_management_system.Endpoints
 
             group.MapPost("/register", async (RegisterRequest request, AppDbContext db) =>
             {
+                if (request.Password.Length < 8)
+                    return Results.BadRequest(new { message = "Password must be at least 8 characters." });
                 if (await db.Users.AnyAsync(u => u.Email == request.Email))
                     return Results.BadRequest(new { message = "Email already exists." });
 
@@ -58,13 +60,15 @@ namespace project_management_system.Endpoints
             group.MapPost("/change-password", async (ChangePasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                if (!await AuthHelper.IsAdmin(db, callerId))
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == callerId && !u.IsDeleted);
                 if (user == null)
                     return Results.NotFound(new { message = "User not found." });
                 if (!BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
                     return Results.BadRequest(new { message = "Current password is incorrect." });
-                if (req.NewPassword.Length < 6)
-                    return Results.BadRequest(new { message = "New password must be at least 6 characters." });
+                if (req.NewPassword.Length < 8)
+                    return Results.BadRequest(new { message = "New password must be at least 8 characters." });
                 user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
                 user.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();

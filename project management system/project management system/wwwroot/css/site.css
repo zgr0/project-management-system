@@ -104,6 +104,28 @@ small, .small { font-size: .82rem; }
     font-size: .875rem;
     font-weight: 600;
 }
+.nav-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: .68rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    color: #fff;
+    letter-spacing: .5px;
+}
+.nav-avatar--admin { background: var(--ep-primary-accent); }
+.nav-avatar--pm    { background: var(--ep-secondary-accent); color: #0F172A; }
+.nav-avatar--tm    { background: var(--ep-text-muted); }
+.nav-role-text {
+    font-size: .68rem;
+    color: var(--ep-text-muted);
+    font-weight: 500;
+    margin-top: 3px;
+}
 
 /* ── Cards ───────────────────────────────────────── */
 .card {
@@ -132,6 +154,8 @@ small, .small { font-size: .82rem; }
 .table {
     font-size: .875rem;
     color: var(--ep-text-primary);
+    --bs-table-color: var(--ep-text-primary);
+    --bs-table-hover-color: var(--ep-text-primary);
     --bs-table-bg: transparent;
     --bs-table-border-color: var(--ep-border);
 }
@@ -144,7 +168,7 @@ small, .small { font-size: .82rem; }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: .6px;
-    color: var(--ep-primary-accent);
+    color: var(--bs-link-color);
     border-bottom-width: 0;
     padding: .75rem 1rem;
     white-space: nowrap;
@@ -310,8 +334,8 @@ h2.mb-4, h2.mb-3 {
 .list-group-item { border-color: var(--ep-border); font-size: .875rem; }
 
 /* ── Links ───────────────────────────────────────── */
-a { color: var(--ep-primary-accent); }
-a:hover { color: var(--ep-primary-hover); }
+a { color: var(--bs-link-color); }
+a:hover { color: var(--bs-link-hover-color); }
 
 /* ── Misc ────────────────────────────────────────── */
 .fw-semibold { font-weight: 600 !important; }
@@ -357,6 +381,11 @@ hr { border-color: var(--ep-border); }
     .btn-close              { filter: invert(1) grayscale(100%) brightness(180%); }
     .btn-outline-secondary  { background-color: var(--ep-surface); }
     .form-control::placeholder, .form-select option { color: var(--ep-text-muted); }
+    .alert-danger  { color: #ff8c94 !important; background-color: rgba(225,29,72,.15) !important; border-color: rgba(225,29,72,.35) !important; }
+    .alert-warning { color: #fbbf24 !important; background-color: rgba(245,158,11,.15) !important; border-color: rgba(245,158,11,.35) !important; }
+    .alert-success { color: #34d399 !important; background-color: rgba(16,185,129,.15) !important; border-color: rgba(16,185,129,.35) !important; }
+    .alert-info    { color: #67e8f9 !important; background-color: rgba(0,229,229,.15) !important; border-color: rgba(0,229,229,.35) !important; }
+    .alert-link    { color: inherit !important; }
 }
 html[data-theme="dark"] {
     --ep-background:   #0F1117;
@@ -382,6 +411,11 @@ html[data-theme="dark"] .kanban-col             { background: var(--ep-surface-a
 html[data-theme="dark"] .badge.bg-light         { background-color: #263044 !important; color: var(--ep-text-primary) !important; }
 html[data-theme="dark"] .btn-close              { filter: invert(1) grayscale(100%) brightness(180%); }
 html[data-theme="dark"] .btn-outline-secondary  { background-color: var(--ep-surface); }
+html[data-theme="dark"] .alert-danger  { color: #ff8c94 !important; background-color: rgba(225,29,72,.15) !important; border-color: rgba(225,29,72,.35) !important; }
+html[data-theme="dark"] .alert-warning { color: #fbbf24 !important; background-color: rgba(245,158,11,.15) !important; border-color: rgba(245,158,11,.35) !important; }
+html[data-theme="dark"] .alert-success { color: #34d399 !important; background-color: rgba(16,185,129,.15) !important; border-color: rgba(16,185,129,.35) !important; }
+html[data-theme="dark"] .alert-info    { color: #67e8f9 !important; background-color: rgba(0,229,229,.15) !important; border-color: rgba(0,229,229,.35) !important; }
+html[data-theme="dark"] .alert-link    { color: inherit !important; }
 html[data-theme="light"] {
     --ep-background:   #F9FAFB;
     --ep-surface:      #FFFFFF;
