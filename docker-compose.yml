@@ -15,6 +15,13 @@ services:
       timeout: 5s
       retries: 10
 
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web inbox — http://localhost:8025
+      - "1025:1025"   # smtp (exposed for host-side debugging; api reaches it via service name)
+
   api:
     build: .
     restart: unless-stopped
@@ -27,9 +34,20 @@ services:
       Jwt__Key: ${JWT_KEY:?JWT_KEY is required}
       Jwt__Issuer: project-management-system
       Jwt__Audience: project-management-system
+      # Default to the bundled Mailpit container. Override these to point at a
+      # real SMTP relay (SendGrid, SES, company server, ...) in actual production.
+      Email__SmtpHost: ${EMAIL_SMTP_HOST:-mailpit}
+      Email__SmtpPort: ${EMAIL_SMTP_PORT:-1025}
+      Email__EnableSsl: ${EMAIL_ENABLE_SSL:-false}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-noreply@localhost}
+      Email__FromName: ${EMAIL_FROM_NAME:-Project Management}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   pgdata:

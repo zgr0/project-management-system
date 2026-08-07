@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using project_management_system.Data;
+using project_management_system.Services;
 
 namespace project_management_system.Tests.Infrastructure;
 
@@ -21,6 +22,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             .BuildServiceProvider();
 
     private readonly string _dbName = Guid.NewGuid().ToString();
+
+    /// <summary>Singleton spy — lets tests assert on sent emails.</summary>
+    public SpyEmailSender EmailSpy { get; } = new SpyEmailSender();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -49,6 +53,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 options
                     .UseInMemoryDatabase(_dbName)
                     .UseInternalServiceProvider(InMemoryEfServiceProvider));
+
+            // Replace email sender with singleton spy — tests assert on EmailSpy.SentEmails
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(EmailSpy);
         });
     }
 }

@@ -5,6 +5,7 @@ using project_management_system.DTOs.Requests.Project;
 using project_management_system.DTOs.Requests.Task;
 using project_management_system.DTOs.Responses.Project;
 using project_management_system.DTOs.Responses.Comment;
+using project_management_system.Services;
 using System.Security.Claims;
 
 namespace project_management_system.Endpoints
@@ -188,7 +189,7 @@ namespace project_management_system.Endpoints
                     new { comment.Id, comment.Content, comment.CreatedAt });
             }).WithName("CreateProjectComment");
 
-            group.MapPost("/{projectId}/members", async (int projectId, AddProjectMemberRequest request, ClaimsPrincipal claimUser, AppDbContext db) =>
+            group.MapPost("/{projectId}/members", async (int projectId, AddProjectMemberRequest request, ClaimsPrincipal claimUser, AppDbContext db, IEmailNotificationService emailService) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 bool canManage = await AuthHelper.IsProjectOwnerOrAdmin(db, projectId, callerId);
@@ -219,6 +220,8 @@ namespace project_management_system.Endpoints
 
                 db.ProjectMembers.Add(member);
                 await db.SaveChangesAsync();
+
+                await emailService.NotifyAddedToProjectAsync(projectId, request.UserId);
 
                 return Results.Created($"/api/projects/{projectId}/members/{member.Id}",
                     new { member.Id, member.ProjectId, member.UserId, Role = member.Role.ToString(), member.JoinedAt });

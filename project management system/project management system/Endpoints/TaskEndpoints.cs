@@ -7,6 +7,7 @@ using project_management_system.DTOs.Requests.Task;
 using project_management_system.DTOs.Responses.Task;
 using project_management_system.DTOs.Responses.Comment;
 using project_management_system.DTOs.Responses.TimeLog;
+using project_management_system.Services;
 using System.Security.Claims;
 
 namespace project_management_system.Endpoints
@@ -17,7 +18,7 @@ namespace project_management_system.Endpoints
         {
             var group = app.MapGroup("/api/tasks").WithTags("Tasks").RequireAuthorization();
 
-            group.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal claimUser, AppDbContext db) =>
+            group.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal claimUser, AppDbContext db, IEmailNotificationService emailService) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var userRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
@@ -55,6 +56,9 @@ namespace project_management_system.Endpoints
 
                 db.Tasks.Add(task);
                 await db.SaveChangesAsync();
+
+                if (task.AssignedToUserId.HasValue)
+                    await emailService.NotifyTaskAssignedAsync(task.Id);
 
                 return Results.Created($"/api/tasks/{task.Id}", new
                 {
@@ -137,7 +141,7 @@ namespace project_management_system.Endpoints
                 ));
             }).WithName("GetTaskById");
 
-            group.MapPut("/{id}", async (int id, UpdateTaskRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
+            group.MapPut("/{id}", async (int id, UpdateTaskRequest req, ClaimsPrincipal claimUser, AppDbContext db, IEmailNotificationService emailService) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 if (string.IsNullOrWhiteSpace(req.Title))
@@ -163,7 +167,8 @@ namespace project_management_system.Endpoints
                         return Results.BadRequest(new { message = "Assigned user not found." });
                 }
 
-                var prevStatus = task.Status;
+                var prevStatus     = task.Status;
+                var prevAssigneeId = task.AssignedToUserId;
 
                 task.Title = req.Title;
                 task.Description = req.Description;
@@ -193,6 +198,13 @@ namespace project_management_system.Endpoints
 
                 await SyncProjectStatus(task.ProjectId, task.Id, req.Status, db);
                 await db.SaveChangesAsync();
+
+                if (prevStatus != req.Status)
+                    await emailService.NotifyTaskStatusChangedAsync(task.Id, prevStatus.ToString(), req.Status.ToString());
+
+                if (req.AssignedToUserId.HasValue && req.AssignedToUserId != prevAssigneeId)
+                    await emailService.NotifyTaskAssignedAsync(task.Id);
+
                 return Results.Ok(new { task.Id, task.Title, Status = task.Status.ToString(), Priority = task.Priority.ToString(), task.UpdatedAt });
             }).WithName("UpdateTask");
 
@@ -281,7 +293,7 @@ namespace project_management_system.Endpoints
                     new { log.Id, log.Hours, log.WorkDate, log.CreatedAt });
             }).WithName("CreateTaskTimeLog");
 
-            group.MapPatch("/{id}/status", async (int id, UpdateTaskStatusRequest request, ClaimsPrincipal claimUser, AppDbContext db) =>
+            group.MapPatch("/{id}/status", async (int id, UpdateTaskStatusRequest request, ClaimsPrincipal claimUser, AppDbContext db, IEmailNotificationService emailService) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var role = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
@@ -313,6 +325,10 @@ namespace project_management_system.Endpoints
 
                 await SyncProjectStatus(task.ProjectId, task.Id, request.Status, db);
                 await db.SaveChangesAsync();
+
+                if (oldStatus != request.Status)
+                    await emailService.NotifyTaskStatusChangedAsync(task.Id, oldStatus.ToString(), request.Status.ToString());
+
                 return Results.Ok(new { task.Id, Status = task.Status.ToString(), task.UpdatedAt });
             }).WithName("UpdateTaskStatus");
 
