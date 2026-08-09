@@ -86,11 +86,12 @@ public class TaskEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task GetTasks_FilterByStatus_ReturnsFiltered()
     {
-        var response = await AdminClient().GetAsync("/api/tasks?status=Done");
+        // Scoped to P3 (projectId + status) so other tests in this class that mark
+        // fresh P1 tasks as Done can't shift the count — all 3 seeded P3 tasks are Done.
+        var response = await AdminClient().GetAsync($"/api/tasks?status=Done&projectId={P3Id}");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-        // P1 task1 + P3 tasks 9,10,11 = 4 done tasks
-        json.GetProperty("totalCount").GetInt32().Should().Be(4);
+        json.GetProperty("totalCount").GetInt32().Should().Be(3);
     }
 
     // --- GET /api/tasks/stats ---
@@ -162,9 +163,9 @@ public class TaskEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task UpdateTask_Viewer_Returns403()
     {
-        // Selin is Viewer of P2; Task6Id is in P2
+        // Global Viewer role is blocked from updating tasks, even as a project member
         var body = new { title = "Hack", status = "Done", priority = "Low" };
-        var response = await SelinClient().PutAsJsonAsync($"/api/tasks/{Task6Id}", body);
+        var response = await ViewerClient().PutAsJsonAsync($"/api/tasks/{Task6Id}", body);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -288,9 +289,9 @@ public class TaskEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task CreateTaskComment_Viewer_Returns403()
     {
-        // Selin is Viewer of P2, Task6Id is in P2
+        // Global Viewer role is blocked from commenting, even as a project member
         var body = new { content = "viewer comment" };
-        var response = await SelinClient().PostAsJsonAsync($"/api/tasks/{Task6Id}/comments", body);
+        var response = await ViewerClient().PostAsJsonAsync($"/api/tasks/{Task6Id}/comments", body);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -351,9 +352,9 @@ public class TaskEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task CreateTimeLog_Viewer_Returns403()
     {
-        // Selin is Viewer of P2; Task6Id is in P2
+        // Global Viewer role is blocked from logging time, even as a project member
         var body = new { hours = 2, workDate = DateTime.UtcNow };
-        var response = await SelinClient().PostAsJsonAsync($"/api/tasks/{Task6Id}/timelogs", body);
+        var response = await ViewerClient().PostAsJsonAsync($"/api/tasks/{Task6Id}/timelogs", body);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 

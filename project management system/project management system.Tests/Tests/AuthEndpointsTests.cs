@@ -41,15 +41,28 @@ public class AuthEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task Login_ValidCredentials_ReturnsTokenAndUser()
     {
+        // Admin accounts are blocked from /api/auth/login (must use /admin/login), so use a non-admin seed user.
         var client = AnonymousClient();
-        var body = new { email = "admin@demo.com", password = "Demo1234" };
+        var body = new { email = "ahmet@demo.com", password = "Demo1234" };
 
         var response = await client.PostAsJsonAsync("/api/auth/login", body);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
         json.GetProperty("user").GetProperty("token").GetString().Should().NotBeNullOrEmpty();
-        json.GetProperty("user").GetProperty("email").GetString().Should().Be("admin@demo.com");
+        json.GetProperty("user").GetProperty("email").GetString().Should().Be("ahmet@demo.com");
+    }
+
+    [Fact]
+    public async Task Login_AdminCredentials_Returns400()
+    {
+        // Admin accounts must log in via the /admin/login MVC panel, not the JWT API.
+        var client = AnonymousClient();
+        var body = new { email = "admin@demo.com", password = "Demo1234" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", body);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

@@ -212,7 +212,7 @@ public class ProjectEndpointsTests : TestBase, IClassFixture<CustomWebApplicatio
         var response = await AdminClient().GetAsync($"/api/projects/{P1Id}/members");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var members = await response.Content.ReadFromJsonAsync<JsonElement>();
-        members.GetArrayLength().Should().Be(4);
+        members.GetArrayLength().Should().Be(5); // zeynep, burak, selin, murat + viewer@demo.com
     }
 
     // --- POST /api/projects/{id}/members ---
@@ -330,9 +330,9 @@ public class ProjectEndpointsTests : TestBase, IClassFixture<CustomWebApplicatio
     [Fact]
     public async Task CreateProjectComment_Viewer_Returns403()
     {
-        // Selin is Viewer of P2
+        // Global Viewer role is blocked from commenting, even as a project member
         var body = new { content = "I am a viewer" };
-        var response = await SelinClient().PostAsJsonAsync($"/api/projects/{P2Id}/comments", body);
+        var response = await ViewerClient().PostAsJsonAsync($"/api/projects/{P2Id}/comments", body);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 

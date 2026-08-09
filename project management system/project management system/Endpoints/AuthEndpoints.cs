@@ -60,8 +60,6 @@ namespace project_management_system.Endpoints
             group.MapPost("/change-password", async (ChangePasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                if (!await AuthHelper.IsAdmin(db, callerId))
-                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == callerId && !u.IsDeleted);
                 if (user == null)
                     return Results.NotFound(new { message = "User not found." });

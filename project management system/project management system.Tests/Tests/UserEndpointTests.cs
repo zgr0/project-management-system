@@ -27,7 +27,7 @@ public class UserEndpointTests : TestBase, IClassFixture<CustomWebApplicationFac
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var users = await response.Content.ReadFromJsonAsync<JsonElement>();
-        users.GetArrayLength().Should().Be(6);
+        users.GetArrayLength().Should().Be(7); // 6 core seed users + viewer@demo.com
     }
 
     // --- POST /api/users/{id}/reset-password ---

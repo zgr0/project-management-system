@@ -7,24 +7,28 @@ namespace project_management_system.Data
     {
         public static async Task SeedAsync(AppDbContext db)
         {
-            // Always ensure viewer demo account exists (idempotent)
-            if (!await db.Users.AnyAsync(u => u.Email == "viewer@demo.com"))
-            {
-                db.Users.Add(new UserModel
-                {
-                    FirstName = "Viewer", LastName = "User",
-                    Email = "viewer@demo.com",
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                    Role = RoleEnum.Viewer, Department = "Misafir",
-                    CreatedAt = DateTime.UtcNow, IsActive = true
-                });
-                await db.SaveChangesAsync();
-            }
-
-            // Full seed only on empty DB (ignore viewer-only state)
-            if (await db.Users.AnyAsync(u => u.Email != "viewer@demo.com")) return;
+            // Full seed only on empty DB
+            bool needsFullSeed = !await db.Users.AnyAsync(u => u.Email == "admin@demo.com");
 
             var now = DateTime.UtcNow;
+
+            if (!needsFullSeed)
+            {
+                // Still ensure viewer demo account exists (idempotent)
+                if (!await db.Users.AnyAsync(u => u.Email == "viewer@demo.com"))
+                {
+                    db.Users.Add(new UserModel
+                    {
+                        FirstName = "Viewer", LastName = "User",
+                        Email = "viewer@demo.com",
+                        PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
+                        Role = RoleEnum.Viewer, Department = "Misafir",
+                        CreatedAt = now, IsActive = true
+                    });
+                    await db.SaveChangesAsync();
+                }
+                return;
+            }
 
             // --- Users ---
             var users = new List<UserModel>
@@ -82,7 +86,18 @@ namespace project_management_system.Data
             var burak = users[3];
             var selin = users[4];
             var murat = users[5];
-            var viewer = await db.Users.FirstAsync(u => u.Email == "viewer@demo.com");
+
+            // Viewer added after the core 6 so their ids (1-6) stay stable
+            var viewer = new UserModel
+            {
+                FirstName = "Viewer", LastName = "User",
+                Email = "viewer@demo.com",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
+                Role = RoleEnum.Viewer, Department = "Misafir",
+                CreatedAt = now, IsActive = true
+            };
+            db.Users.Add(viewer);
+            await db.SaveChangesAsync();
 
             // --- Projects ---
             var projects = new List<ProjectModel>

@@ -14,6 +14,7 @@ public abstract class TestBase
     protected const int BurakId = 4;   // burak@demo.com   Role=TeamMember
     protected const int SelinId = 5;   // selin@demo.com   Role=TeamMember
     protected const int MuratId = 6;   // murat@demo.com   Role=TeamMember
+    protected const int ViewerId = 7;  // viewer@demo.com  Role=Viewer, member of p1,p2,p3
 
     // Seeded project IDs
     protected const int P1Id = 1;  // E-Ticaret Platformu  owner=Zeynep
@@ -47,5 +48,6 @@ public abstract class TestBase
     protected HttpClient ZeynepClient()     => CreateClient(ZeynepId, "zeynep@demo.com", RoleEnum.ProjectManager);
     protected HttpClient BurakClient()      => CreateClient(BurakId,  "burak@demo.com",  RoleEnum.TeamMember);
     protected HttpClient SelinClient()      => CreateClient(SelinId,  "selin@demo.com",  RoleEnum.TeamMember);
+    protected HttpClient ViewerClient()     => CreateClient(ViewerId, "viewer@demo.com", RoleEnum.Viewer);
     protected HttpClient AnonymousClient()  => Factory.CreateClient();
 }

@@ -7,24 +7,6 @@ using project_management_system.Tests.Infrastructure;
 
 namespace project_management_system.Tests.Tests;
 
-// NOTE: viewer@demo.com is inserted FIRST by DbSeeder, shifting all user IDs by +1.
-//   DB Id → actual user:
-//     1 = viewer     (TestBase AdminId=1  → viewer token)
-//     2 = admin      (TestBase AhmetId=2  → admin token)
-//     3 = ahmet      (TestBase ZeynepId=3 → ahmet token, P3 owner)
-//     4 = zeynep     (TestBase BurakId=4  → zeynep token, P1 owner)
-//     5 = burak      (TestBase SelinId=5  → burak token,  P1 member)
-//     6 = selin      (TestBase MuratId=6  → selin token,  P1 member)
-//     7 = murat      (no constant)
-//
-//   Client helpers used in this class:
-//     BurakClient()  = token userId=4 = DB Zeynep (P1 owner) → "zeynep@demo.com"
-//     ZeynepClient() = token userId=3 = DB Ahmet  (P3 owner) → "ahmet@demo.com"
-//     AhmetClient()  = token userId=2 = DB Admin             → "admin@demo.com"
-//     SelinId=5     → DB Burak  → "burak@demo.com"
-//     MuratId=6     → DB Selin  → "selin@demo.com"
-//     AhmetId=2     → DB Admin  → "admin@demo.com"
-
 public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicationFactory>
 {
     public EmailNotificationTests(CustomWebApplicationFactory factory) : base(factory) { }
@@ -32,8 +14,8 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     private SpyEmailSender Spy => Factory.EmailSpy;
 
     /// <summary>
-    /// Creates a task as DB Zeynep (P1 owner) via BurakClient().
-    /// Creator email = zeynep@demo.com.
+    /// Creates a task as Burak (P1 member; task creation has no membership requirement, just role).
+    /// Creator email = burak@demo.com.
     /// </summary>
     private async Task<int> CreateTaskAsync(string title, int projectId, int? assignedToUserId = null)
     {
@@ -51,14 +33,13 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     {
         Spy.Clear();
 
-        // SelinId=5 → DB Burak → burak@demo.com
         await CreateTaskAsync("Assigned Task", P1Id, SelinId);
 
         Spy.SentEmails.Should().ContainSingle();
         var email = Spy.SentEmails[0];
-        email.To.Should().Be("burak@demo.com");
+        email.To.Should().Be("selin@demo.com");
         email.Subject.Should().Contain("assigned");
-        email.Body.Should().Contain("Burak");
+        email.Body.Should().Contain("Selin");
     }
 
     [Fact]
@@ -76,8 +57,7 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     [Fact]
     public async Task UpdateTask_StatusChanged_SendsEmailToAssigneeAndCreator()
     {
-        // Creator = BurakClient() = DB Zeynep → zeynep@demo.com
-        // Assignee = SelinId=5 = DB Burak   → burak@demo.com
+        // Creator = BurakClient() → burak@demo.com; Assignee = SelinId → selin@demo.com
         var taskId = await CreateTaskAsync("Status Change Task", P1Id, SelinId);
         Spy.Clear();
 
@@ -88,7 +68,7 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
         Spy.SentEmails.Should().HaveCount(2);
         Spy.SentEmails.Select(e => e.To).Should()
             .Contain("burak@demo.com")
-            .And.Contain("zeynep@demo.com");
+            .And.Contain("selin@demo.com");
         Spy.SentEmails.Should().AllSatisfy(e => e.Subject.Should().Contain("Status"));
     }
 
@@ -109,35 +89,35 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     [Fact]
     public async Task UpdateTask_AssigneeChanged_SendsAssignmentEmailToNewAssignee()
     {
-        var taskId = await CreateTaskAsync("Reassign Task", P1Id, SelinId); // assignee = DB Burak
+        var taskId = await CreateTaskAsync("Reassign Task", P1Id, SelinId); // assignee = selin@demo.com
         Spy.Clear();
 
-        // Reassign to MuratId=6 (= DB Selin → selin@demo.com), keep status
+        // Reassign to MuratId, keep status
         var body = new { title = "Reassign Task", status = "Todo", priority = "Medium", assignedToUserId = MuratId };
         var response = await BurakClient().PutAsJsonAsync($"/api/tasks/{taskId}", body);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         Spy.SentEmails.Should().ContainSingle(e =>
-            e.To == "selin@demo.com" && e.Subject.Contains("assigned"));
+            e.To == "murat@demo.com" && e.Subject.Contains("assigned"));
     }
 
     [Fact]
     public async Task UpdateTask_StatusAndAssigneeChanged_SendsAllEmails()
     {
-        var taskId = await CreateTaskAsync("Both Change Task", P1Id); // no assignee
+        var taskId = await CreateTaskAsync("Both Change Task", P1Id); // no assignee, creator = burak
         Spy.Clear();
 
-        // Change status + assign to SelinId=5 (= DB Burak → burak@demo.com)
+        // Change status + assign to SelinId
         var body = new { title = "Both Change Task", status = "InProgress", priority = "Medium", assignedToUserId = SelinId };
         var response = await BurakClient().PutAsJsonAsync($"/api/tasks/{taskId}", body);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // Status email: zeynep(creator) + burak(assignee) = 2
-        // Assignment email: burak = 1
-        // Total: 3 (zeynep×1, burak×2)
+        // Status email: burak(creator) + selin(new assignee) = 2
+        // Assignment email: selin = 1
+        // Total: 3 (burak×1, selin×2)
         Spy.SentEmails.Should().HaveCount(3);
         Spy.SentEmails.Select(e => e.To).Should().Contain("burak@demo.com");
-        Spy.SentEmails.Select(e => e.To).Should().Contain("zeynep@demo.com");
+        Spy.SentEmails.Select(e => e.To).Should().Contain("selin@demo.com");
     }
 
     // ── PATCH /status ──────────────────────────────────────────────────────────
@@ -145,19 +125,18 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     [Fact]
     public async Task PatchTaskStatus_StatusChanged_SendsEmailToAssigneeAndCreator()
     {
-        // Creator = BurakClient() = DB Zeynep → zeynep@demo.com
-        // Assignee = SelinId=5   = DB Burak  → burak@demo.com
+        // Creator = burak@demo.com; Assignee = SelinId → selin@demo.com
         var taskId = await CreateTaskAsync("Patch Status Task", P1Id, SelinId);
         Spy.Clear();
 
-        // AhmetClient() = token userId=2 = DB Admin → can patch any task
+        // AhmetClient() = ProjectManager; status patch has no membership requirement, just role
         var response = await AhmetClient().PatchAsJsonAsync($"/api/tasks/{taskId}/status", new { status = "InProgress" });
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         Spy.SentEmails.Should().HaveCount(2);
         Spy.SentEmails.Select(e => e.To).Should()
             .Contain("burak@demo.com")
-            .And.Contain("zeynep@demo.com");
+            .And.Contain("selin@demo.com");
         Spy.SentEmails.Should().AllSatisfy(e => e.Subject.Should().Contain("Status"));
     }
 
@@ -181,17 +160,16 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     {
         Spy.Clear();
 
-        // ZeynepClient() = token userId=3 = DB Ahmet = P3 owner
-        // AhmetId=2 → DB Admin (admin@demo.com) — NOT in P3
+        // ZeynepClient() = P1 owner; AhmetId is not a member of P1
         var body = new { userId = AhmetId, role = "Member" };
-        var response = await ZeynepClient().PostAsJsonAsync($"/api/projects/{P3Id}/members", body);
+        var response = await ZeynepClient().PostAsJsonAsync($"/api/projects/{P1Id}/members", body);
         response.StatusCode.Should().Be(HttpStatusCode.Created);
 
         Spy.SentEmails.Should().ContainSingle();
         var email = Spy.SentEmails[0];
-        email.To.Should().Be("admin@demo.com");
+        email.To.Should().Be("ahmet@demo.com");
         email.Subject.Should().Contain("added to project");
-        email.Body.Should().Contain("Admin"); // Admin.FirstName = "Admin"
+        email.Body.Should().Contain("Ahmet");
     }
 
     [Fact]
@@ -199,14 +177,13 @@ public class EmailNotificationTests : TestBase, IClassFixture<CustomWebApplicati
     {
         Spy.Clear();
 
-        // BurakClient() = token userId=4 = DB Zeynep = P1 owner
-        // ZeynepId=3 → DB Ahmet (ahmet@demo.com) — NOT in P1
-        var body = new { userId = ZeynepId, role = "Member" };
-        var response = await BurakClient().PostAsJsonAsync($"/api/projects/{P1Id}/members", body);
+        // AhmetClient() = P2 owner; BurakId is not a member of P2
+        var body = new { userId = BurakId, role = "Member" };
+        var response = await AhmetClient().PostAsJsonAsync($"/api/projects/{P2Id}/members", body);
         response.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var email = Spy.SentEmails.Should().ContainSingle().Subject;
-        email.To.Should().Be("ahmet@demo.com");
-        email.Body.Should().Contain("E-Ticaret");
+        email.To.Should().Be("burak@demo.com");
+        email.Body.Should().Contain("Mobil Uygulama");
     }
 }
