@@ -23,6 +23,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     private readonly string _dbName = Guid.NewGuid().ToString();
 
+    /// <summary>Per-factory upload directory so tests never touch the repo or each other.</summary>
+    private readonly string _uploadRoot =
+        Path.Combine(Path.GetTempPath(), "pms-tests", Guid.NewGuid().ToString("N"));
+
     /// <summary>Singleton spy — lets tests assert on sent emails.</summary>
     public SpyEmailSender EmailSpy { get; } = new SpyEmailSender();
 
@@ -37,7 +41,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 ["Jwt:Key"] = JwtKey,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
-                ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=test_placeholder"
+                ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=test_placeholder",
+                ["FileStorage:RootPath"] = _uploadRoot
             });
         });
 
@@ -58,5 +63,14 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(EmailSpy);
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing && Directory.Exists(_uploadRoot))
+        {
+            try { Directory.Delete(_uploadRoot, recursive: true); } catch (IOException) { }
+        }
     }
 }

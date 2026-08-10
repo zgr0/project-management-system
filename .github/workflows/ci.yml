@@ -44,4 +44,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Docker image
+        env:
+          # docker-compose.yml declares Jwt__Key: ${JWT_KEY:?...}, and Compose interpolates the
+          # whole file before it builds anything. The value is only needed to satisfy that
+          # interpolation — it is a runtime env var, never baked into the image.
+          JWT_KEY: ci-placeholder-not-used-at-runtime
         run: docker compose build

@@ -9,6 +9,7 @@ ASP.NET Core (.NET 10) tabanlı proje/görev yönetim sistemi. JWT ile kullanıc
 - **Proje Yönetimi**: Proje oluşturma, üye ekleme (`ProjectMemberModel`)
 - **Görev Yönetimi**: Görev oluşturma/atama, görev geçmişi (`TaskHistoriesModel`), zaman takibi (`TaskTimeLogModel`)
 - **Yorumlar**: Görev/proje üzerinde yorum sistemi
+- **Dosya Ekleri**: Görev/proje üzerine dosya yükleme (`AttachmentModel`); dosyalar `wwwroot` dışında diskte, metadata veritabanında tutulur
 - **Aktivite Akışı**: Sistem üzerindeki değişikliklerin loglanması
 - **E-posta Bildirimleri**: SMTP üzerinden bildirim gönderimi + son teslim tarihi hatırlatma servisi (arka plan `HostedService`)
 - **API Dokümantasyonu**: OpenAPI + Swagger UI (`/swagger`), Bearer token ile test edilebilir
@@ -97,9 +98,49 @@ dotnet test "project management system/project management system.slnx"
 | `Email__SmtpHost` / `Email__SmtpPort` | SMTP sunucu bilgisi (bildirimler için) |
 | `Email__FromAddress` / `Email__FromName` | Giden e-posta bilgisi |
 | `Email__Username` / `Email__Password` | SMTP kimlik bilgileri |
+| `Departments__0`, `Departments__1`, ... | Kayıt formundaki departman listesi ve `/api/auth/register` doğrulaması |
+| `FileStorage__RootPath` | Yüklenen dosyaların diskteki kök dizini (varsayılan `App_Data/uploads`) |
+| `FileStorage__MaxSizeBytes` | Varsayılan maksimum dosya boyutu (10 MB) |
+| `FileStorage__DepartmentMaxSizeBytes__<Departman>` | İlgili departman için farklı boyut sınırı; `-1` = sınırsız (ör. `Yönetim` → 50 MB, `Tasarım` → sınırsız) |
+| `FileStorage__AllowedExtensions` | İzin verilen uzantı listesi (görseller, pdf, office, txt, csv, md, zip) |
+
+Docker Compose kurulumunda `uploads` adlı named volume `/app/App_Data/uploads` dizinine bağlanır;
+container yeniden oluşturulduğunda yüklenen dosyalar korunur.
 
 ## API Kullanımı
 
 - Normal kullanıcı girişi: `POST /api/auth/login`
 - Admin girişi: `POST /api/admin/auth/login`
 - Dönen JWT token'ı Swagger UI'daki **Authorize** butonuna yapıştırarak korumalı endpoint'leri test edebilirsiniz.
+
+### Dosya Ekleri
+
+| Endpoint | Açıklama |
+|---|---|
+| `GET /api/tasks/{id}/attachments` | Görevin dosya eklerini listeler |
+| `POST /api/tasks/{id}/attachments` | Göreve dosya yükler (`multipart/form-data`, alan adı: `file`) |
+| `GET /api/projects/{id}/attachments` | Projenin dosya eklerini listeler |
+| `POST /api/projects/{id}/attachments` | Projeye dosya yükler (`multipart/form-data`, alan adı: `file`) |
+| `GET /api/attachments/{id}/download` | Dosyayı indirir (`Content-Disposition: attachment`) |
+| `DELETE /api/attachments/{id}` | Dosyayı siler (yükleyen kullanıcı veya Admin) |
+| `GET /api/attachments/limits` | Giriş yapan kullanıcının boyut sınırı ve izinli uzantıları |
+
+**Departman bazlı boyut sınırı**: Varsayılan sınır 10 MB'dir. `FileStorage:DepartmentMaxSizeBytes`
+altında tanımlı departmanlar farklı bir sınıra sahiptir (varsayılan yapılandırma:
+`Yönetim` 50 MB, `Yazılım` 25 MB, `Tasarım` **sınırsız**). `-1` değeri o departman için boyut
+kontrolünü tamamen kaldırır. Kullanıcının `Department` alanı listede yoksa varsayılan sınır
+uygulanır. Sınır sunucuda `POST` sırasında doğrulanır; arayüz sınırı
+`/api/attachments/limits` üzerinden okuyup yükleme öncesi ön kontrol yapar.
+
+> **Uyarı**: Sınırsız departman, o departmandaki her kullanıcının disk alanını doldurabilmesi
+> anlamına gelir. Bu departmanların yükleme hacmini ve `uploads` volume boyutunu izleyin.
+> Kayıt formunda departman kullanıcı tarafından seçildiği için, herkes kayıt olurken `Tasarım`
+> seçip sınırsız yükleme hakkı elde edebilir. Bunu istemiyorsanız yükseltilmiş sınırı olan
+> departmanları `Departments` listesinden çıkarın (o departmanlar yalnızca admin panelinden atanır).
+> Sınırsız yükleme için host seviyesindeki limitler de kaldırılmıştır: yükleme endpoint'leri
+> Kestrel'in 30 MB istek gövdesi sınırından muaftır (`DisableRequestSizeLimit`) ve
+> `MultipartBodyLengthLimit` kaldırılmıştır (diğer endpoint'ler etkilenmez).
+
+Yükleme için proje üyesi/sahibi olmak gerekir; `Viewer` rolü dosya yükleyemez.
+Yüklenen dosyalar diskte rastgele bir isimle (`{guid}.{uzantı}`) saklanır, istemciden gelen
+dosya adı hiçbir zaman dosya yoluna dahil edilmez.

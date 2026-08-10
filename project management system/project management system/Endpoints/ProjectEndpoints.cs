@@ -189,6 +189,31 @@ namespace project_management_system.Endpoints
                     new { comment.Id, comment.Content, comment.CreatedAt });
             }).WithName("CreateProjectComment");
 
+            group.MapGet("/{id}/attachments", async (int id, AppDbContext db) =>
+                await AttachmentEndpoints.ListAsync(db, taskId: null, projectId: id))
+                .WithName("GetProjectAttachments");
+
+            group.MapPost("/{id}/attachments", async (int id, IFormFile? file, ClaimsPrincipal claimUser, AppDbContext db, IFileStorageService storage) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+                var projectExists = await db.Projects.AnyAsync(p => p.Id == id && !p.IsDeleted);
+                if (!projectExists) return Results.NotFound(new { message = "Project not found." });
+
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, id, callerId);
+                if (!authorized)
+                    return Results.Json(new { message = "Access denied. Must be a project member or owner to upload files." }, statusCode: 403);
+
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to upload files." }, statusCode: 403);
+
+                return await AttachmentEndpoints.UploadAsync(db, storage, file, callerId, taskId: null, projectId: id,
+                    createdLocationPrefix: "/api/attachments");
+            }).DisableAntiforgery()
+              .WithMetadata(new Microsoft.AspNetCore.Mvc.DisableRequestSizeLimitAttribute())
+              .WithName("CreateProjectAttachment");
+
             group.MapPost("/{projectId}/members", async (int projectId, AddProjectMemberRequest request, ClaimsPrincipal claimUser, AppDbContext db, IEmailNotificationService emailService) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);

@@ -43,6 +43,9 @@ services:
       Email__FromName: ${EMAIL_FROM_NAME:-Project Management}
       Email__Username: ${EMAIL_USERNAME:-}
       Email__Password: ${EMAIL_PASSWORD:-}
+      FileStorage__RootPath: /app/App_Data/uploads
+    volumes:
+      - uploads:/app/App_Data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -51,3 +54,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

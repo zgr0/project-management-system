@@ -48,6 +48,7 @@ public abstract class TestBase
     protected HttpClient ZeynepClient()     => CreateClient(ZeynepId, "zeynep@demo.com", RoleEnum.ProjectManager);
     protected HttpClient BurakClient()      => CreateClient(BurakId,  "burak@demo.com",  RoleEnum.TeamMember);
     protected HttpClient SelinClient()      => CreateClient(SelinId,  "selin@demo.com",  RoleEnum.TeamMember);
+    protected HttpClient MuratClient()      => CreateClient(MuratId,  "murat@demo.com",  RoleEnum.TeamMember);
     protected HttpClient ViewerClient()     => CreateClient(ViewerId, "viewer@demo.com", RoleEnum.Viewer);
     protected HttpClient AnonymousClient()  => Factory.CreateClient();
 }

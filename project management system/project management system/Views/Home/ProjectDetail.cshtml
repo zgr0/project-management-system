@@ -70,6 +70,22 @@
                     </div>
                 </div>
 
+                <!-- Attachments card -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold">Attachments <span class="badge bg-secondary" id="attachment-count">0</span></div>
+                    <div class="card-body">
+                        <div id="attachment-alert" class="alert d-none"></div>
+                        <div class="d-flex gap-2 align-items-center">
+                            <input type="file" class="form-control form-control-sm" id="attachment-input" />
+                            <button class="btn btn-sm btn-outline-primary flex-shrink-0" id="attachment-upload-btn" type="button">Upload</button>
+                        </div>
+                        <div class="text-muted small mt-1 mb-3" id="attachment-hint">images, pdf, office docs, txt, csv, zip</div>
+                        <div id="attachments-list">
+                            <div class="text-center text-muted py-2 small">No files attached yet</div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Comments card -->
                 <div class="card">
                     <div class="card-header fw-semibold">Comments <span class="badge bg-secondary" id="comment-count">0</span></div>
@@ -659,6 +675,7 @@ else lbl.innerHTML = '<a href="/Home/Auth">Login to comment</a>';
 
 loadProject();
 loadComments();
+createAttachments(`/api/projects/${projectId}`).load();
 
 /* ---------- Tab switching ---------- */
 

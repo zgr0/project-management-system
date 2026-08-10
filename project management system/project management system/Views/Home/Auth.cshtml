@@ -60,6 +60,12 @@
                                 <label class="form-label">Password</label>
                                 <input type="password" class="form-control" id="reg-password" required minlength="8" />
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label">Department</label>
+                                <select class="form-select" id="reg-department" required>
+                                    <option value="">Select a department...</option>
+                                </select>
+                            </div>
                             <button type="submit" class="btn btn-success w-100">Register</button>
                         </form>
                     </div>
@@ -103,6 +109,19 @@ document.getElementById('login-form').addEventListener('submit', async e => {
     }
 });
 
+// Options come from the server so the dropdown and /register validation cannot drift apart.
+(async () => {
+    const res = await fetch('/api/auth/departments');
+    if (!res.ok) return;
+    const select = document.getElementById('reg-department');
+    for (const name of await res.json()) {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+    }
+})();
+
 document.getElementById('register-form').addEventListener('submit', async e => {
     e.preventDefault();
     const res = await fetch('/api/auth/register', {
@@ -112,7 +131,8 @@ document.getElementById('register-form').addEventListener('submit', async e => {
             firstName: document.getElementById('reg-firstname').value,
             lastName: document.getElementById('reg-lastname').value,
             email: document.getElementById('reg-email').value,
-            password: document.getElementById('reg-password').value
+            password: document.getElementById('reg-password').value,
+            department: document.getElementById('reg-department').value || null
         })
     });
     const data = await res.json();

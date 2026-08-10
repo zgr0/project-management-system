@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using Xunit;
 using project_management_system.Tests.Infrastructure;
@@ -34,6 +36,78 @@ public class AuthEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
         var response = await client.PostAsJsonAsync("/api/auth/register", body);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // --- Departments ---
+
+    [Fact]
+    public async Task GetDepartments_NoAuth_ReturnsConfiguredList()
+    {
+        var response = await AnonymousClient().GetAsync("/api/auth/departments");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var departments = await response.Content.ReadFromJsonAsync<string[]>();
+        departments.Should().Contain(new[] { "Yönetim", "Ürün", "Yazılım", "Tasarım" });
+    }
+
+    [Fact]
+    public async Task Register_WithDepartment_StoresIt()
+    {
+        var client = AnonymousClient();
+        var request = new { firstName = "Dept", lastName = "User", email = "dept@test.com", password = "password123", department = "Tasarım" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = "dept@test.com", password = "password123" });
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("user").GetProperty("token").GetString();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var limits = await (await client.GetAsync("/api/attachments/limits")).Content.ReadFromJsonAsync<JsonElement>();
+        limits.GetProperty("department").GetString().Should().Be("Tasarım");
+    }
+
+    [Fact]
+    public async Task Register_DepartmentCasingIsNormalized()
+    {
+        // Matching is ordinal/ignore-case: "ürün" resolves to the configured "Ürün".
+        // Note this does NOT fold Turkish dotted/dotless I — "yazIlIm" would be rejected.
+        var client = AnonymousClient();
+        var request = new { firstName = "Case", lastName = "User", email = "case@test.com", password = "password123", department = "ürün" };
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = "case@test.com", password = "password123" });
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("user").GetProperty("token").GetString();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var limits = await (await client.GetAsync("/api/attachments/limits")).Content.ReadFromJsonAsync<JsonElement>();
+        limits.GetProperty("department").GetString().Should().Be("Ürün");
+    }
+
+    [Fact]
+    public async Task Register_UnknownDepartment_Returns400()
+    {
+        var request = new { firstName = "Bad", lastName = "User", email = "bad-dept@test.com", password = "password123", department = "Hackerlar" };
+
+        var response = await AnonymousClient().PostAsJsonAsync("/api/auth/register", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("message").GetString().Should().Be("Invalid department.");
+    }
+
+    [Fact]
+    public async Task Register_WithoutDepartment_Returns200()
+    {
+        var request = new { firstName = "NoDept", lastName = "User", email = "nodept@test.com", password = "password123" };
+
+        var response = await AnonymousClient().PostAsJsonAsync("/api/auth/register", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     // --- Login ---

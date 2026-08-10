@@ -250,6 +250,31 @@ namespace project_management_system.Endpoints
                     new { comment.Id, comment.Content, comment.CreatedAt });
             }).WithName("CreateTaskComment");
 
+            group.MapGet("/{id}/attachments", async (int id, AppDbContext db) =>
+                await AttachmentEndpoints.ListAsync(db, taskId: id, projectId: null))
+                .WithName("GetTaskAttachments");
+
+            group.MapPost("/{id}/attachments", async (int id, IFormFile? file, ClaimsPrincipal claimUser, AppDbContext db, IFileStorageService storage) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+                var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
+                if (task == null) return Results.NotFound(new { message = "Task not found." });
+
+                var callerRole = await db.Users.Where(u => u.Id == callerId).Select(u => u.Role).FirstOrDefaultAsync();
+                if (callerRole == RoleEnum.Viewer)
+                    return Results.Json(new { message = "Access denied. Viewers are not allowed to upload files." }, statusCode: 403);
+
+                bool authorized = await AuthHelper.IsProjectMemberOrOwner(db, task.ProjectId, callerId);
+                if (!authorized)
+                    return Results.Json(new { message = "Access denied. Must be a project member or owner to upload files." }, statusCode: 403);
+
+                return await AttachmentEndpoints.UploadAsync(db, storage, file, callerId, taskId: id, projectId: null,
+                    createdLocationPrefix: "/api/attachments");
+            }).DisableAntiforgery()
+              .WithMetadata(new Microsoft.AspNetCore.Mvc.DisableRequestSizeLimitAttribute())
+              .WithName("CreateTaskAttachment");
+
             group.MapGet("/{id}/timelogs", async (int id, AppDbContext db) =>
             {
                 var logs = await db.TaskTimeLogs

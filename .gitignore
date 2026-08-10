@@ -75,3 +75,6 @@ appsettings.Staging.json
 
 # EF Core migrations bundle
 efbundle.exe
+
+# Uploaded attachments (local dev storage)
+App_Data/

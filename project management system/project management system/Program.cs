@@ -42,6 +42,15 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IEmailNotificationService, EmailNotificationService>();
+builder.Services.AddScoped<IFileStorageService, FileStorageService>();
+
+// Attachment size is enforced per department in the upload handler, so the 128 MB multipart
+// limit must not reject the request first. The upload routes additionally opt out of Kestrel's
+// 30 MB body limit; every other endpoint keeps it.
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = long.MaxValue;
+});
 builder.Services.AddHostedService<DueDateReminderService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -125,6 +134,7 @@ UserEndpoint.MapUserEndpoints(app);
 ProjectEndpoints.MapProjectEndpoints(app);
 TaskEndpoints.MapTaskEndpoints(app);
 CommentEndpoints.MapCommentEndpoints(app);
+AttachmentEndpoints.MapAttachmentEndpoints(app);
 ActivityEndpoints.MapActivityEndpoints(app);
 AdminEndpoints.MapAdminEndpoints(app);
 

@@ -16,5 +16,6 @@ namespace project_management_system.Data
         public DbSet<ProjectMemberModel> ProjectMembers { get; set; }
         public DbSet<TaskHistoriesModel> TaskHistories { get; set; }
         public DbSet<TaskTimeLogModel> TaskTimeLogs { get; set; }
+        public DbSet<AttachmentModel> Attachments { get; set; }
     }
 }

@@ -16,12 +16,27 @@ namespace project_management_system.Endpoints
         {
             var group = app.MapGroup("/api/auth").WithTags("Auth");
 
-            group.MapPost("/register", async (RegisterRequest request, AppDbContext db) =>
+            // Feeds the register page dropdown; also the whitelist /register validates against.
+            group.MapGet("/departments", (IConfiguration cfg) => Results.Ok(ReadDepartments(cfg)))
+                .WithName("GetDepartments");
+
+            group.MapPost("/register", async (RegisterRequest request, AppDbContext db, IConfiguration cfg) =>
             {
                 if (request.Password.Length < 8)
                     return Results.BadRequest(new { message = "Password must be at least 8 characters." });
                 if (await db.Users.AnyAsync(u => u.Email == request.Email))
                     return Results.BadRequest(new { message = "Email already exists." });
+
+                // Only accept a department from the configured list, and store it in that list's
+                // casing so per-department settings keyed on the name match reliably.
+                string? department = null;
+                if (!string.IsNullOrWhiteSpace(request.Department))
+                {
+                    department = ReadDepartments(cfg)
+                        .FirstOrDefault(d => string.Equals(d, request.Department.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (department == null)
+                        return Results.BadRequest(new { message = "Invalid department." });
+                }
 
                 var user = new UserModel
                 {
@@ -30,6 +45,7 @@ namespace project_management_system.Endpoints
                     Email = request.Email,
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
                     Role = RoleEnum.TeamMember,
+                    Department = department,
                     CreatedAt = DateTime.UtcNow,
                     IsActive = true,
                     IsDeleted = false
@@ -72,6 +88,17 @@ namespace project_management_system.Endpoints
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = "Password changed successfully." });
             }).RequireAuthorization().WithName("ChangePassword");
+        }
+
+        private static readonly string[] DefaultDepartments =
+            { "Yönetim", "Ürün", "Yazılım", "Tasarım", "Misafir" };
+
+        private static string[] ReadDepartments(IConfiguration cfg)
+        {
+            var configured = cfg.GetSection("Departments").Get<string[]>();
+            return configured == null || configured.Length == 0
+                ? DefaultDepartments
+                : configured.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim()).ToArray();
         }
     }
 }
