@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using project_management_system.Data;
 using project_management_system.Tests.Infrastructure;
 
 namespace project_management_system.Tests.Tests;
@@ -159,6 +161,109 @@ public class AuthEndpointsTests : TestBase, IClassFixture<CustomWebApplicationFa
         var response = await client.PostAsJsonAsync("/api/auth/login", body);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // --- Single session (oldest login wins) ---
+
+    /// <summary>Registers a throwaway user and logs in, returning its id and token.</summary>
+    private async Task<(int Id, string Token)> RegisterAndLogin(string email)
+    {
+        var client = AnonymousClient();
+        await client.PostAsJsonAsync("/api/auth/register",
+            new { firstName = "Session", lastName = "User", email, password = "password123", department = "Ürün" });
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email, password = "password123" });
+        login.StatusCode.Should().Be(HttpStatusCode.OK);
+        var user = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("user");
+        return (user.GetProperty("userId").GetInt32(), user.GetProperty("token").GetString()!);
+    }
+
+    private HttpClient ClientWithToken(string token)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    [Fact]
+    public async Task Login_WhileSessionActive_Returns409AndFirstSessionSurvives()
+    {
+        var first = await RegisterAndLogin("session-a@test.com");
+
+        var second = await AnonymousClient().PostAsJsonAsync("/api/auth/login",
+            new { email = "session-a@test.com", password = "password123" });
+
+        second.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await second.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("message").GetString().Should().Contain("already signed in");
+
+        // Oldest login wins: the original session keeps working.
+        var stillWorks = await ClientWithToken(first.Token).GetAsync($"/api/tasks/{Task1Id}");
+        stillWorks.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Logout_ReleasesSessionAndInvalidatesToken()
+    {
+        var session = await RegisterAndLogin("session-b@test.com");
+        var client = ClientWithToken(session.Token);
+
+        var logout = await client.PostAsync("/api/auth/logout", null);
+        logout.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The token is dead immediately...
+        var reuse = await ClientWithToken(session.Token).GetAsync($"/api/tasks/{Task1Id}");
+        reuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // ...and the account can sign in again.
+        var again = await AnonymousClient().PostAsJsonAsync("/api/auth/login",
+            new { email = "session-b@test.com", password = "password123" });
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ChangePassword_InvalidatesExistingToken()
+    {
+        var session = await RegisterAndLogin("session-c@test.com");
+        var client = ClientWithToken(session.Token);
+
+        var changed = await client.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = "password123", newPassword = "password456" });
+        changed.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var reuse = await ClientWithToken(session.Token).GetAsync($"/api/tasks/{Task1Id}");
+        reuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Deactivate_InvalidatesExistingToken()
+    {
+        var session = await RegisterAndLogin("session-d@test.com");
+
+        var deactivated = await AdminClient().PatchAsync($"/api/users/{session.Id}/deactivate", null);
+        deactivated.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var reuse = await ClientWithToken(session.Token).GetAsync($"/api/tasks/{Task1Id}");
+        reuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Login_AfterSessionExpiry_IsAllowed()
+    {
+        var session = await RegisterAndLogin("session-e@test.com");
+
+        // Simulate the 8-hour session lapsing without an explicit logout.
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = db.Users.First(u => u.Email == "session-e@test.com");
+            user.ActiveSessionExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+            db.SaveChanges();
+        }
+
+        var again = await AnonymousClient().PostAsJsonAsync("/api/auth/login",
+            new { email = "session-e@test.com", password = "password123" });
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     // --- Change Password ---

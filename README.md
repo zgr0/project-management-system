@@ -101,7 +101,7 @@ dotnet test "project management system/project management system.slnx"
 | `Departments__0`, `Departments__1`, ... | Kayıt formundaki departman listesi ve `/api/auth/register` doğrulaması |
 | `FileStorage__RootPath` | Yüklenen dosyaların diskteki kök dizini (varsayılan `App_Data/uploads`) |
 | `FileStorage__MaxSizeBytes` | Varsayılan maksimum dosya boyutu (10 MB) |
-| `FileStorage__DepartmentMaxSizeBytes__<Departman>` | İlgili departman için farklı boyut sınırı; `-1` = sınırsız (ör. `Yönetim` → 50 MB, `Tasarım` → sınırsız) |
+| `FileStorage__DepartmentMaxSizeBytes__<Departman>` | İlgili departman için farklı boyut sınırı; `-1` = sınırsız (ör. `Tasarım` → 200 MB, `Yönetim` → 50 MB) |
 | `FileStorage__AllowedExtensions` | İzin verilen uzantı listesi (görseller, pdf, office, txt, csv, md, zip) |
 
 Docker Compose kurulumunda `uploads` adlı named volume `/app/App_Data/uploads` dizinine bağlanır;
@@ -125,19 +125,25 @@ container yeniden oluşturulduğunda yüklenen dosyalar korunur.
 | `DELETE /api/attachments/{id}` | Dosyayı siler (yükleyen kullanıcı veya Admin) |
 | `GET /api/attachments/limits` | Giriş yapan kullanıcının boyut sınırı ve izinli uzantıları |
 
-**Departman bazlı boyut sınırı**: Varsayılan sınır 10 MB'dir. `FileStorage:DepartmentMaxSizeBytes`
-altında tanımlı departmanlar farklı bir sınıra sahiptir (varsayılan yapılandırma:
-`Yönetim` 50 MB, `Yazılım` 25 MB, `Tasarım` **sınırsız**). `-1` değeri o departman için boyut
-kontrolünü tamamen kaldırır. Kullanıcının `Department` alanı listede yoksa varsayılan sınır
-uygulanır. Sınır sunucuda `POST` sırasında doğrulanır; arayüz sınırı
-`/api/attachments/limits` üzerinden okuyup yükleme öncesi ön kontrol yapar.
+**Boyut sınırı önceliği**: hesap bazlı özel sınır → departman sınırı → varsayılan (10 MB).
 
-> **Uyarı**: Sınırsız departman, o departmandaki her kullanıcının disk alanını doldurabilmesi
-> anlamına gelir. Bu departmanların yükleme hacmini ve `uploads` volume boyutunu izleyin.
-> Kayıt formunda departman kullanıcı tarafından seçildiği için, herkes kayıt olurken `Tasarım`
-> seçip sınırsız yükleme hakkı elde edebilir. Bunu istemiyorsanız yükseltilmiş sınırı olan
-> departmanları `Departments` listesinden çıkarın (o departmanlar yalnızca admin panelinden atanır).
-> Sınırsız yükleme için host seviyesindeki limitler de kaldırılmıştır: yükleme endpoint'leri
+**Departman bazlı boyut sınırı**: `FileStorage:DepartmentMaxSizeBytes` altında tanımlı
+departmanlar farklı bir sınıra sahiptir (varsayılan yapılandırma: `Tasarım` 200 MB,
+`Yönetim` 50 MB, `Yazılım` 25 MB). `-1` değeri o departman için boyut kontrolünü tamamen
+kaldırır. Kullanıcının `Department` alanı listede yoksa varsayılan sınır uygulanır.
+
+**Hesap bazlı sınır**: Admin panelinde kullanıcı satırındaki **Limit** butonu ile tek bir hesap
+için sınır belirlenebilir (devral / özel boyut / sınırsız) — `PATCH /api/users/{id}/upload-limit`.
+Bu değer departman sınırının önüne geçer; hem yükseltmek hem düşürmek için kullanılabilir.
+
+Sınır sunucuda `POST` sırasında doğrulanır; arayüz sınırı `/api/attachments/limits` üzerinden
+okuyup yükleme öncesi ön kontrol yapar.
+
+> **Uyarı**: Kayıt formunda departman kullanıcı tarafından seçildiği için, herkes kayıt olurken
+> `Tasarım` seçip 200 MB yükleme hakkı elde edebilir. Bunu istemiyorsanız yükseltilmiş sınırı
+> olan departmanları `Departments` listesinden çıkarın (o departmanlar yalnızca admin
+> panelinden atanır). Yükleme hacmini ve `uploads` volume boyutunu izleyin.
+> Büyük dosyalar için host seviyesindeki limitler kaldırılmıştır: yükleme endpoint'leri
 > Kestrel'in 30 MB istek gövdesi sınırından muaftır (`DisableRequestSizeLimit`) ve
 > `MultipartBodyLengthLimit` kaldırılmıştır (diğer endpoint'ler etkilenmez).
 

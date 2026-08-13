@@ -58,8 +58,11 @@ namespace project_management_system.Services
 
         public IReadOnlyCollection<string> AllowedExtensions => _allowedExtensions;
 
-        public long? MaxSizeBytesFor(string? department)
+        public long? MaxSizeBytesFor(string? department, long? userOverrideBytes = null)
         {
+            // A per-account override set by an admin beats the department rule.
+            if (userOverrideBytes.HasValue) return Normalize(userOverrideBytes.Value);
+
             if (string.IsNullOrWhiteSpace(department)) return MaxSizeBytes;
             return _departmentMaxSizeBytes.TryGetValue(department.Trim(), out var limit)
                 ? limit

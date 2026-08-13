@@ -42,10 +42,14 @@ function createAttachments(basePath) {
 
     // The cap depends on the caller's department, so the hint text has to come from the server.
     async function loadLimits() {
-        const res = await authFetch('/api/attachments/limits');
-        if (!res.ok) return;
-        limits = await res.json();
         const hint = el('attachment-hint');
+        const res = await authFetch('/api/attachments/limits');
+        if (!res.ok) {
+            // Better an honest blank than a stale hardcoded list; the server still enforces both rules.
+            if (hint) hint.textContent = 'Upload limits unavailable.';
+            return;
+        }
+        limits = await res.json();
         if (hint) {
             const cap = limits.unlimited ? 'No size limit' : `Max ${fmtFileSize(limits.maxSizeBytes)}`;
             hint.textContent = `${cap} • ` + limits.allowedExtensions.map(e => e.replace('.', '')).join(', ');

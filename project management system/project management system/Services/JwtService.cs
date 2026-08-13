@@ -15,6 +15,12 @@ namespace project_management_system.Services
             _config = config;
         }
 
+        /// <summary>How long an issued token — and therefore a session — stays valid.</summary>
+        public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(8);
+
+        /// <summary>Claim carrying <see cref="UserModel.TokenVersion"/>; checked on every request.</summary>
+        public const string TokenVersionClaim = "token_version";
+
         public string GenerateToken(UserModel user)
         {
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
@@ -24,14 +30,15 @@ namespace project_management_system.Services
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role.ToString())
+                new Claim(ClaimTypes.Role, user.Role.ToString()),
+                new Claim(TokenVersionClaim, user.TokenVersion.ToString())
             };
 
             var token = new JwtSecurityToken(
                 issuer: _config["Jwt:Issuer"],
                 audience: _config["Jwt:Audience"],
                 claims: claims,
-                expires: DateTime.UtcNow.AddHours(8),
+                expires: DateTime.UtcNow.Add(TokenLifetime),
                 signingCredentials: creds);
 
             return new JwtSecurityTokenHandler().WriteToken(token);

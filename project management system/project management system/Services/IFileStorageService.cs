@@ -12,11 +12,12 @@ namespace project_management_system.Services
         IReadOnlyCollection<string> AllowedExtensions { get; }
 
         /// <summary>
-        /// Max upload size for a user in the given department — the
-        /// FileStorage:DepartmentMaxSizeBytes override if one exists, otherwise <see cref="MaxSizeBytes"/>.
-        /// Null means unlimited.
+        /// Resolves a user's max upload size, most specific first: the per-account override,
+        /// then FileStorage:DepartmentMaxSizeBytes, then <see cref="MaxSizeBytes"/>.
+        /// Null means unlimited. <paramref name="userOverrideBytes"/> is null to inherit and
+        /// -1 for unlimited.
         /// </summary>
-        long? MaxSizeBytesFor(string? department);
+        long? MaxSizeBytesFor(string? department, long? userOverrideBytes = null);
 
         /// <summary>True if the (lower-cased, dot-prefixed) extension is in FileStorage:AllowedExtensions.</summary>
         bool IsExtensionAllowed(string extension);

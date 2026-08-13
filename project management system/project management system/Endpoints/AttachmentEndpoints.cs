@@ -16,17 +16,18 @@ namespace project_management_system.Endpoints
             group.MapGet("/limits", async (ClaimsPrincipal claimUser, AppDbContext db, IFileStorageService storage) =>
             {
                 var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                var department = await db.Users
+                var caller = await db.Users
                     .Where(u => u.Id == callerId)
-                    .Select(u => u.Department)
+                    .Select(u => new { u.Department, u.MaxUploadSizeBytes })
                     .FirstOrDefaultAsync();
 
-                var maxSizeBytes = storage.MaxSizeBytesFor(department);
+                var maxSizeBytes = storage.MaxSizeBytesFor(caller?.Department, caller?.MaxUploadSizeBytes);
                 return Results.Ok(new
                 {
-                    department,
+                    department = caller?.Department,
                     maxSizeBytes,                       // null => unlimited
                     unlimited = maxSizeBytes == null,
+                    accountOverrideBytes = caller?.MaxUploadSizeBytes,
                     defaultMaxSizeBytes = storage.MaxSizeBytes,
                     allowedExtensions = storage.AllowedExtensions
                 });
@@ -107,12 +108,12 @@ namespace project_management_system.Endpoints
             if (file == null || file.Length == 0)
                 return Results.BadRequest(new { message = "File is required." });
 
-            // Some departments are allowed a bigger cap than the default.
-            var department = await db.Users
+            // Per-account override first, then the department rule, then the default.
+            var uploader = await db.Users
                 .Where(u => u.Id == callerId)
-                .Select(u => u.Department)
+                .Select(u => new { u.Department, u.MaxUploadSizeBytes })
                 .FirstOrDefaultAsync();
-            var maxSizeBytes = storage.MaxSizeBytesFor(department);
+            var maxSizeBytes = storage.MaxSizeBytesFor(uploader?.Department, uploader?.MaxUploadSizeBytes);
 
             if (maxSizeBytes.HasValue && file.Length > maxSizeBytes.Value)
                 return Results.BadRequest(new

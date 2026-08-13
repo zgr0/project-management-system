@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
 using Microsoft.OpenApi;
 using project_management_system.Data;
 using project_management_system.Endpoints;
@@ -27,6 +28,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+        };
+
+        // A valid signature is not enough: the token must also match the user's current
+        // TokenVersion, so logout / password change / deactivation take effect immediately
+        // instead of waiting out the token lifetime.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var principal = context.Principal!;
+
+                var userId = int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
+                var tokenVersion = int.TryParse(principal.FindFirstValue(JwtService.TokenVersionClaim), out var v) ? v : -1;
+
+                var user = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId && !u.IsDeleted)
+                    .Select(u => new { u.TokenVersion, u.IsActive })
+                    .FirstOrDefaultAsync();
+
+                if (user == null || !user.IsActive || user.TokenVersion != tokenVersion)
+                    context.Fail("Session is no longer valid.");
+            }
         };
     })
     .AddCookie("AdminCookie", options =>

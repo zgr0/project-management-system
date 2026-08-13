@@ -111,7 +111,8 @@
                         <input type="file" class="form-control form-control-sm" id="attachment-input" />
                         <button class="btn btn-sm btn-outline-primary flex-shrink-0" id="attachment-upload-btn" type="button">Upload</button>
                     </div>
-                    <div class="text-muted small mt-1 mb-3" id="attachment-hint">images, pdf, office docs, txt, csv, zip</div>
+                    @* Filled in from /api/attachments/limits — the list is server-driven, never hardcoded here. *@
+                    <div class="text-muted small mt-1 mb-3" id="attachment-hint"></div>
                     <div id="attachments-list">
                         <div class="text-center text-muted py-2 small">No files attached yet</div>
                     </div>

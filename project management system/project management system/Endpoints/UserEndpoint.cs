@@ -4,6 +4,7 @@ using project_management_system.Models;
 using project_management_system.DTOs.Requests.Auth;
 using project_management_system.DTOs.Requests.Admin;
 using project_management_system.DTOs.Responses.User;
+using project_management_system.Services;
 using System.Security.Claims;
 
 namespace project_management_system.Endpoints
@@ -12,14 +13,46 @@ namespace project_management_system.Endpoints
     {
         public static void MapUserEndpoints(WebApplication app)
         {
-            app.MapGet("/api/users", async (AppDbContext db) =>
+            app.MapGet("/api/users", async (AppDbContext db, IFileStorageService storage) =>
             {
                 var users = await db.Users
                     .Where(u => !u.IsDeleted)
-                    .Select(u => new UserResponse(u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department, u.IsActive))
+                    .Select(u => new { u.Id, u.FirstName, u.LastName, u.Email, u.Role, u.Department, u.IsActive, u.MaxUploadSizeBytes })
                     .ToListAsync();
-                return Results.Ok(users);
+
+                return Results.Ok(users.Select(u => new UserResponse(
+                    u.Id, u.FirstName, u.LastName, u.Email, u.Role.ToString(), u.Department, u.IsActive,
+                    u.MaxUploadSizeBytes,
+                    storage.MaxSizeBytesFor(u.Department, u.MaxUploadSizeBytes))));
             }).RequireAuthorization().WithName("GetAllUsers").WithTags("Users");
+
+            app.MapPatch("/api/users/{id}/upload-limit", async (int id, UpdateUploadLimitRequest req, ClaimsPrincipal claimUser, AppDbContext db, IFileStorageService storage) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                if (!await AuthHelper.IsAdmin(db, callerId))
+                    return Results.Json(new { message = "Access denied. Admin only." }, statusCode: 403);
+
+                // Null clears the override; -1 is unlimited; anything else must be a positive size.
+                if (req.MaxUploadSizeBytes is { } value && value != -1 && value <= 0)
+                    return Results.BadRequest(new { message = "Limit must be a positive byte count, -1 for unlimited, or null to inherit." });
+
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+                if (user == null)
+                    return Results.NotFound(new { message = "User not found." });
+
+                user.MaxUploadSizeBytes = req.MaxUploadSizeBytes;
+                user.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+
+                var effective = storage.MaxSizeBytesFor(user.Department, user.MaxUploadSizeBytes);
+                return Results.Ok(new
+                {
+                    message = $"Upload limit updated for {user.FirstName} {user.LastName}.",
+                    maxUploadSizeBytes = user.MaxUploadSizeBytes,
+                    effectiveMaxUploadSizeBytes = effective,
+                    unlimited = effective == null
+                });
+            }).RequireAuthorization().WithName("UpdateUserUploadLimit").WithTags("Users");
 
             app.MapPost("/api/users/{id}/reset-password", async (int id, AdminResetPasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
@@ -34,6 +67,9 @@ namespace project_management_system.Endpoints
                     return Results.NotFound(new { message = "User not found." });
                 user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
                 user.UpdatedAt = DateTime.UtcNow;
+                // An admin reset must drop the user's live session, not just change the password.
+                user.TokenVersion++;
+                user.ActiveSessionExpiresAt = null;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"Password reset for {user.FirstName} {user.LastName}." });
             }).RequireAuthorization().WithName("AdminResetPassword").WithTags("Users");
@@ -103,6 +139,9 @@ namespace project_management_system.Endpoints
                     return Results.NotFound(new { message = "User not found." });
                 user.IsActive = false;
                 user.UpdatedAt = DateTime.UtcNow;
+                // Deactivation has to end the session immediately, not at token expiry.
+                user.TokenVersion++;
+                user.ActiveSessionExpiresAt = null;
                 await db.SaveChangesAsync();
                 return Results.Ok(new { message = $"{user.FirstName} {user.LastName} deactivated." });
             }).RequireAuthorization().WithName("DeactivateUser").WithTags("Users");

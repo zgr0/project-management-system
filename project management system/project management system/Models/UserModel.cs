@@ -28,5 +28,24 @@ namespace project_management_system.Models
         public bool IsActive { get; set; }
         public bool IsDeleted { get; set; }
 
+        /// <summary>
+        /// Per-account upload size override, set by an admin. Null inherits the department
+        /// limit (and then the global default); -1 means unlimited; any other value is bytes.
+        /// </summary>
+        public long? MaxUploadSizeBytes { get; set; }
+
+        /// <summary>
+        /// Bumped whenever every existing token for this user must stop working
+        /// (logout, password change, deactivation). Tokens carry this as a claim and are
+        /// rejected when it no longer matches.
+        /// </summary>
+        public int TokenVersion { get; set; }
+
+        /// <summary>
+        /// Expiry of the currently active session, or null when the user has none.
+        /// A second login is refused while this is in the future — oldest login wins.
+        /// </summary>
+        public DateTime? ActiveSessionExpiresAt { get; set; }
+
     }
 }

@@ -157,7 +157,10 @@
         }
     })();
 
-    function logout() {
+    async function logout() {
+        // Tell the server first so the session is released — otherwise the account stays
+        // locked to this browser until the token expires.
+        try { await authFetch('/api/auth/logout', { method: 'POST' }); } catch { }
         localStorage.removeItem('currentUser');
         window.location.href = '/Home/Auth';
     }

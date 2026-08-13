@@ -307,6 +307,45 @@
     </div>
 </div>
 
+<!-- Upload Limit Modal -->
+<div class="modal fade" id="uploadLimitModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Upload Size Limit</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="limit-alert" class="alert d-none"></div>
+                <p class="mb-2"><strong id="limit-username"></strong></p>
+                <div class="mb-2 text-muted small" id="limit-current"></div>
+                <div class="mb-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="limit-mode" id="limit-mode-inherit" value="inherit" checked />
+                        <label class="form-check-label" for="limit-mode-inherit">Inherit (department / default)</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="limit-mode" id="limit-mode-custom" value="custom" />
+                        <label class="form-check-label" for="limit-mode-custom">Custom size</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="limit-mode" id="limit-mode-unlimited" value="unlimited" />
+                        <label class="form-check-label" for="limit-mode-unlimited">Unlimited</label>
+                    </div>
+                </div>
+                <div class="input-group input-group-sm" id="limit-custom-wrap" style="display:none">
+                    <input type="number" class="form-control" id="limit-mb" min="1" step="1" placeholder="e.g. 25" />
+                    <span class="input-group-text">MB</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveUploadLimit()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Deactivate Confirm Modal -->
 <div class="modal fade" id="deactivateModal" tabindex="-1">
     <div class="modal-dialog modal-sm">
@@ -414,6 +453,8 @@ function renderTable(users) {
                 <div class="d-flex gap-1 flex-wrap">
                     <button class="btn btn-sm btn-outline-primary" onclick="openRoleModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', '${u.role}')">Role</button>
                     <button class="btn btn-sm btn-outline-secondary" onclick="openPwModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}')">PW</button>
+                    <button class="btn btn-sm btn-outline-info" title="Upload size limit: ${fmtLimit(u.effectiveMaxUploadSizeBytes)}"
+                            onclick="openLimitModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}')">Limit</button>
                     ${u.isActive
                         ? `<button class="btn btn-sm btn-outline-danger" onclick="openDeactivateModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', 'deactivate')">Deactivate</button>`
                         : `<button class="btn btn-sm btn-outline-success" onclick="openDeactivateModal(${u.id}, '${esc(u.firstName + ' ' + u.lastName)}', 'activate')">Activate</button>`}
@@ -601,6 +642,67 @@ async function createUser() {
         showUsersAlert('success', `User ${body.firstName} ${body.lastName} created.`);
     } else {
         showModalAlert('create-alert', 'danger', data.message || 'Error creating user.');
+    }
+}
+
+// ── Upload limit modal ────────────────────────────────────────────────────────
+function fmtLimit(bytes) {
+    if (bytes === null || bytes === undefined) return 'Unlimited';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(0) + ' MB';
+}
+
+function openLimitModal(userId, name) {
+    selectedUserId = userId;
+    const user = allUsers.find(u => u.id === userId);
+    document.getElementById('limit-username').textContent = name;
+    document.getElementById('limit-alert').className = 'alert d-none';
+
+    const override = user?.maxUploadSizeBytes ?? null;
+    document.getElementById('limit-current').textContent =
+        `Currently: ${fmtLimit(user?.effectiveMaxUploadSizeBytes)}` +
+        (override === null ? ' (inherited)' : ' (account override)');
+
+    // Preselect whichever mode the account is already on.
+    const mode = override === null ? 'inherit' : override === -1 ? 'unlimited' : 'custom';
+    document.querySelector(`input[name="limit-mode"][value="${mode}"]`).checked = true;
+    document.getElementById('limit-mb').value =
+        mode === 'custom' ? Math.round(override / (1024 * 1024)) : '';
+    syncLimitMode();
+
+    new bootstrap.Modal(document.getElementById('uploadLimitModal')).show();
+}
+
+function syncLimitMode() {
+    const custom = document.querySelector('input[name="limit-mode"]:checked').value === 'custom';
+    document.getElementById('limit-custom-wrap').style.display = custom ? '' : 'none';
+}
+
+document.querySelectorAll('input[name="limit-mode"]').forEach(r => r.addEventListener('change', syncLimitMode));
+
+async function saveUploadLimit() {
+    const mode = document.querySelector('input[name="limit-mode"]:checked').value;
+    let maxUploadSizeBytes = null;
+    if (mode === 'unlimited') {
+        maxUploadSizeBytes = -1;
+    } else if (mode === 'custom') {
+        const mb = parseFloat(document.getElementById('limit-mb').value);
+        if (!mb || mb <= 0) { showModalAlert('limit-alert', 'warning', 'Enter a size in MB.'); return; }
+        maxUploadSizeBytes = Math.round(mb * 1024 * 1024);
+    }
+
+    const res = await authFetch(`/api/users/${selectedUserId}/upload-limit`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxUploadSizeBytes })
+    });
+    const data = await res.json();
+    if (res.ok) {
+        bootstrap.Modal.getInstance(document.getElementById('uploadLimitModal')).hide();
+        await loadUsers();
+        showUsersAlert('success', `${data.message} Now: ${fmtLimit(data.effectiveMaxUploadSizeBytes)}.`);
+    } else {
+        showModalAlert('limit-alert', 'danger', data.message || 'Error updating limit.');
     }
 }
 

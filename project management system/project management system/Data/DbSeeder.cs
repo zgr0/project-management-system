@@ -22,7 +22,7 @@ namespace project_management_system.Data
                         FirstName = "Viewer", LastName = "User",
                         Email = "viewer@demo.com",
                         PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                        Role = RoleEnum.Viewer, Department = "Misafir",
+                        Role = RoleEnum.Viewer, Department = "Diğer",
                         CreatedAt = now, IsActive = true
                     });
                     await db.SaveChangesAsync();
@@ -93,7 +93,7 @@ namespace project_management_system.Data
                 FirstName = "Viewer", LastName = "User",
                 Email = "viewer@demo.com",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Demo1234"),
-                Role = RoleEnum.Viewer, Department = "Misafir",
+                Role = RoleEnum.Viewer, Department = "Diğer",
                 CreatedAt = now, IsActive = true
             };
             db.Users.Add(viewer);

@@ -94,10 +94,10 @@ public class AttachmentEndpointsTests : TestBase, IClassFixture<CustomWebApplica
     }
 
     [Fact]
-    public async Task UploadTaskAttachment_UnlimitedDepartment_AllowsOverEveryCap()
+    public async Task UploadTaskAttachment_LargestDepartmentCap_AllowsOverKestrelDefault()
     {
-        // Murat is in "Tasarım", configured as -1 → no size limit at all
-        var big = new byte[40 * 1024 * 1024]; // over the 30 MB Kestrel default and every department cap
+        // Murat is in "Tasarım" (200 MB); 40 MB clears the 30 MB Kestrel default and every other cap
+        var big = new byte[40 * 1024 * 1024];
         var response = await MuratClient().PostAsync($"/api/tasks/{Task6Id}/attachments",
             FileForm(big, "huge-design.zip", "application/zip"));
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -106,13 +106,13 @@ public class AttachmentEndpointsTests : TestBase, IClassFixture<CustomWebApplica
     }
 
     [Fact]
-    public async Task GetLimits_UnlimitedDepartment_ReportsNoCap()
+    public async Task GetLimits_DepartmentWithLargestCap_ReportsIt()
     {
         var murat = await (await MuratClient().GetAsync("/api/attachments/limits"))
             .Content.ReadFromJsonAsync<JsonElement>();
         murat.GetProperty("department").GetString().Should().Be("Tasarım");
-        murat.GetProperty("unlimited").GetBoolean().Should().BeTrue();
-        murat.GetProperty("maxSizeBytes").ValueKind.Should().Be(JsonValueKind.Null);
+        murat.GetProperty("unlimited").GetBoolean().Should().BeFalse();
+        murat.GetProperty("maxSizeBytes").GetInt64().Should().Be(200L * 1024 * 1024);
     }
 
     [Fact]
@@ -137,6 +137,109 @@ public class AttachmentEndpointsTests : TestBase, IClassFixture<CustomWebApplica
             .Content.ReadFromJsonAsync<JsonElement>();
         zeynep.GetProperty("department").GetString().Should().Be("Ürün");
         zeynep.GetProperty("maxSizeBytes").GetInt64().Should().Be(10 * 1024 * 1024);
+    }
+
+    // --- Per-account upload limit override (admin panel) ---
+
+    private async Task SetUploadLimit(int userId, long? bytes)
+    {
+        var response = await AdminClient().PatchAsJsonAsync($"/api/users/{userId}/upload-limit",
+            new { maxUploadSizeBytes = bytes });
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task UploadLimit_AccountOverride_BeatsDepartmentLimit()
+    {
+        // Murat's department ("Tasarım") allows 200 MB; pin his account to 1 MB instead.
+        await SetUploadLimit(MuratId, 1024 * 1024);
+        try
+        {
+            var limits = await (await MuratClient().GetAsync("/api/attachments/limits"))
+                .Content.ReadFromJsonAsync<JsonElement>();
+            limits.GetProperty("maxSizeBytes").GetInt64().Should().Be(1024 * 1024);
+            limits.GetProperty("unlimited").GetBoolean().Should().BeFalse();
+
+            var tooBig = new byte[2 * 1024 * 1024];
+            var upload = await MuratClient().PostAsync($"/api/tasks/{Task6Id}/attachments",
+                FileForm(tooBig, "over-account-limit.zip", "application/zip"));
+            upload.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await upload.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("message").GetString().Should().Be("File exceeds the 1 MB limit.");
+        }
+        finally
+        {
+            await SetUploadLimit(MuratId, null);
+        }
+    }
+
+    [Fact]
+    public async Task UploadLimit_ClearingOverride_RestoresDepartmentLimit()
+    {
+        await SetUploadLimit(MuratId, 1024 * 1024);
+        await SetUploadLimit(MuratId, null);
+
+        var limits = await (await MuratClient().GetAsync("/api/attachments/limits"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        limits.GetProperty("maxSizeBytes").GetInt64().Should().Be(200L * 1024 * 1024);
+        limits.GetProperty("accountOverrideBytes").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task UploadLimit_UnlimitedOverride_LiftsDefaultCap()
+    {
+        // Zeynep is in "Ürün" (default 10 MB); grant her account unlimited.
+        await SetUploadLimit(ZeynepId, -1);
+        try
+        {
+            var big = new byte[11 * 1024 * 1024];
+            var upload = await ZeynepClient().PostAsync($"/api/tasks/{Task1Id}/attachments",
+                FileForm(big, "zeynep-big.zip", "application/zip"));
+            upload.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+        finally
+        {
+            await SetUploadLimit(ZeynepId, null);
+        }
+    }
+
+    [Fact]
+    public async Task UploadLimit_NonAdmin_Returns403()
+    {
+        var response = await BurakClient().PatchAsJsonAsync($"/api/users/{MuratId}/upload-limit",
+            new { maxUploadSizeBytes = 1024 });
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task UploadLimit_InvalidValue_Returns400()
+    {
+        var response = await AdminClient().PatchAsJsonAsync($"/api/users/{MuratId}/upload-limit",
+            new { maxUploadSizeBytes = 0 });
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task UploadLimit_UnknownUser_Returns404()
+    {
+        var response = await AdminClient().PatchAsJsonAsync("/api/users/9999/upload-limit",
+            new { maxUploadSizeBytes = 1024 });
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetUsers_ExposesEffectiveUploadLimit()
+    {
+        var users = await (await AdminClient().GetAsync("/api/users"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var murat = users.EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == MuratId);
+
+        // No account override, so Tasarım's 200 MB applies
+        murat.GetProperty("maxUploadSizeBytes").ValueKind.Should().Be(JsonValueKind.Null);
+        murat.GetProperty("effectiveMaxUploadSizeBytes").GetInt64().Should().Be(200L * 1024 * 1024);
+
+        var zeynep = users.EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == ZeynepId);
+        zeynep.GetProperty("effectiveMaxUploadSizeBytes").GetInt64().Should().Be(10 * 1024 * 1024);
     }
 
     [Fact]

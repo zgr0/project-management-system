@@ -65,6 +65,17 @@ namespace project_management_system.Endpoints
                 if (user.Role == RoleEnum.Admin)
                     return Results.BadRequest(new { message = "Admin accounts must log in via /admin/login." });
 
+                // Oldest login wins: while a session is still live, refuse to start a second one.
+                if (user.ActiveSessionExpiresAt.HasValue && user.ActiveSessionExpiresAt.Value > DateTime.UtcNow)
+                    return Results.Json(new
+                    {
+                        message = "This account is already signed in on another device. Log out there first, or wait for that session to expire.",
+                        activeSessionExpiresAt = user.ActiveSessionExpiresAt.Value
+                    }, statusCode: 409);
+
+                user.ActiveSessionExpiresAt = DateTime.UtcNow.Add(JwtService.TokenLifetime);
+                await db.SaveChangesAsync();
+
                 var token = jwt.GenerateToken(user);
                 return Results.Ok(new
                 {
@@ -72,6 +83,20 @@ namespace project_management_system.Endpoints
                     user = new LoginResponse(user.Id, user.FirstName, user.LastName, user.Email, user.Role.ToString(), token)
                 });
             }).WithName("LoginUser");
+
+            group.MapPost("/logout", async (ClaimsPrincipal claimUser, AppDbContext db) =>
+            {
+                var callerId = int.Parse(claimUser.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == callerId && !u.IsDeleted);
+                if (user == null) return Results.NotFound(new { message = "User not found." });
+
+                // Releases the session so the account can sign in again, and kills this token.
+                user.TokenVersion++;
+                user.ActiveSessionExpiresAt = null;
+                await db.SaveChangesAsync();
+
+                return Results.Ok(new { message = "Logged out." });
+            }).RequireAuthorization().WithName("LogoutUser");
 
             group.MapPost("/change-password", async (ChangePasswordRequest req, ClaimsPrincipal claimUser, AppDbContext db) =>
             {
@@ -85,13 +110,16 @@ namespace project_management_system.Endpoints
                     return Results.BadRequest(new { message = "New password must be at least 8 characters." });
                 user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
                 user.UpdatedAt = DateTime.UtcNow;
+                // A password change must not leave the old token usable — end the session too.
+                user.TokenVersion++;
+                user.ActiveSessionExpiresAt = null;
                 await db.SaveChangesAsync();
-                return Results.Ok(new { message = "Password changed successfully." });
+                return Results.Ok(new { message = "Password changed successfully. Please log in again." });
             }).RequireAuthorization().WithName("ChangePassword");
         }
 
         private static readonly string[] DefaultDepartments =
-            { "Yönetim", "Ürün", "Yazılım", "Tasarım", "Misafir" };
+            { "Yönetim", "Ürün", "Yazılım", "Tasarım", "Diğer" };
 
         private static string[] ReadDepartments(IConfiguration cfg)
         {
